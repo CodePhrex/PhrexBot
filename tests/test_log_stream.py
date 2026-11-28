@@ -188,3 +188,18 @@ class LogStreamTests(unittest.TestCase):
                 thread.call_args.kwargs["target"]()
             client.chat_postMessage.assert_not_called()
             self.assertFalse((root / "logs" / "slack-C0CM8QC7601.json").exists())
+
+    def test_incomplete_record_is_not_consumed(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from log_stream import entries
+        with TemporaryDirectory() as d:
+            folder = Path(d)
+            path = folder / "runtime.log"
+            row = "2026-11-26 05:30:06,097 INFO Runtime launch requested"
+            path.write_text(row)
+            self.assertEqual(entries(folder), [])
+            path.write_text(row + " unexpected suffix\n")
+            self.assertEqual(entries(folder), [])
+            path.write_text(row + "\n")
+            self.assertEqual([r[2] for r in entries(folder)], [row])
