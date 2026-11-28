@@ -21,7 +21,12 @@ def entries(folder):
         for suffix in (".3", ".2", ".1", ""):
             p = folder / (name + suffix)
             if p.is_file():
-                for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+                for record in p.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True):
+                    # A concurrent writer may not have finished the final record.
+                    # Never consume or forward an incomplete allowlisted prefix.
+                    if not record.endswith("\n"):
+                        continue
+                    line = record.rstrip("\r\n")
                     if approved(line):
                         result.append((line[:23], name, line))
     return sorted(set(result))
