@@ -330,3 +330,22 @@ class LogStreamTests(unittest.TestCase):
                 save_checkpoint(path, ("", "", ""))
             self.assertEqual(kinds, [False, True])
             self.assertTrue(path.exists())
+
+
+    def test_checkpoint_replace_failure_preserves_previous_cursor(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        from log_stream import save_checkpoint, load_bound_checkpoint
+        with TemporaryDirectory() as d:
+            path = Path(d) / "checkpoint.json"
+            initial = ("", "", "")
+            line = "2026-11-26 05:30:06,097 INFO Runtime launch requested"
+            save_checkpoint(path, {"team": "T_TEST", "channel": "C_TEST", "cursor": initial})
+            with patch.object(Path, "replace", side_effect=OSError("replace failed")):
+                with self.assertRaises(OSError):
+                    save_checkpoint(path, {"team": "T_TEST", "channel": "C_TEST", "cursor": (line[:23], "runtime.log", line)})
+            self.assertEqual(load_bound_checkpoint(path, "T_TEST", "C_TEST"), initial)
+            save_checkpoint(path, {"team": "T_TEST", "channel": "C_TEST", "cursor": (line[:23], "runtime.log", line)})
+            self.assertEqual(load_bound_checkpoint(path, "T_TEST", "C_TEST"), (line[:23], "runtime.log", line))
+            self.assertFalse(path.with_suffix(".tmp").exists())
