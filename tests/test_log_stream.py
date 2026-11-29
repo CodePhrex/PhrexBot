@@ -240,3 +240,26 @@ class LogStreamTests(unittest.TestCase):
             cursor = (line[:23], "runtime.log", line)
             save_checkpoint(path, {"team": "T_TEST", "channel": "C_TEST", "cursor": cursor})
             self.assertEqual(load_bound_checkpoint(path, "T_TEST", "C_TEST"), cursor)
+
+    def test_initialization_skips_historical_snapshot(self):
+        from unittest.mock import Mock, patch
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from log_stream import start_log_stream, load_bound_checkpoint
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "logs"
+            folder.mkdir()
+            line = "2026-11-26 05:30:06,097 INFO Runtime launch requested"
+            (folder / "runtime.log").write_text(line + "\n")
+            client = Mock()
+            client.auth_test.return_value = {"team_id": "T_TEST"}
+            client.conversations_info.return_value = {"channel": {
+                "id": "C0CM8QC7601", "name": "phrex-logs",
+                "is_private": True, "is_member": True}}
+            with patch.dict("os.environ", {"PHREX_LOG_CHANNEL": "C0CM8QC7601"}), patch("log_stream.data_root", return_value=root), patch("log_stream.threading.Thread") as thread, patch("log_stream.threading.Event") as event:
+                event.return_value.is_set.side_effect = [False, True]
+                start_log_stream(client, "T_TEST")
+                thread.call_args.kwargs["target"]()
+            client.chat_postMessage.assert_not_called()
+            self.assertEqual(load_bound_checkpoint(folder / "slack-C0CM8QC7601.json", "T_TEST", "C0CM8QC7601"), (line[:23], "runtime.log", line))
