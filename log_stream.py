@@ -55,6 +55,13 @@ def save_checkpoint(checkpoint, row):
         f.flush()
         os.fsync(f.fileno())
     tmp.replace(checkpoint)
+    # Persist the directory entry as well as file contents on POSIX.
+    if os.name == "posix":
+        fd = os.open(checkpoint.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
 def load_bound_checkpoint(checkpoint, team, channel):
