@@ -16,6 +16,21 @@ def approved(line):
     return msg in EVENTS or msg == "Runtime launch requested" or bool(re.fullmatch(r"Runtime exited with code -?\d{1,10}", msg))
 
 def entries(folder):
+    # A rename rotation during a scan can make a record appear twice or
+    # disappear between suffixes. Reject unstable snapshots before checkpointing.
+    paths = [folder / (name + suffix)
+             for name in ("runtime.log", "application.log")
+             for suffix in (".3", ".2", ".1", "")]
+    def signature():
+        result = []
+        for path in paths:
+            try:
+                stat = path.stat()
+                result.append((stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns))
+            except FileNotFoundError:
+                result.append(None)
+        return result
+    before = signature()
     result = []
     for name in ("runtime.log", "application.log"):
         for suffix in (".3", ".2", ".1", ""):
@@ -29,6 +44,8 @@ def entries(folder):
                     line = record.rstrip("\r\n")
                     if approved(line):
                         result.append((line[:23], name, line))
+    if before != signature():
+        raise RuntimeError("Log snapshot changed during scan")
     return sorted(set(result))
 
 def save_checkpoint(checkpoint, row):

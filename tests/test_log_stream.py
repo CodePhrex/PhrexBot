@@ -203,3 +203,24 @@ class LogStreamTests(unittest.TestCase):
             self.assertEqual(entries(folder), [])
             path.write_text(row + "\n")
             self.assertEqual([r[2] for r in entries(folder)], [row])
+
+    def test_rotation_during_scan_rejects_snapshot(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        from log_stream import entries
+        with TemporaryDirectory() as d:
+            folder = Path(d)
+            path = folder / "runtime.log"
+            row = "2026-11-26 05:30:06,097 INFO Runtime launch requested"
+            path.write_text(row + "\n")
+            original = Path.read_text
+            def rotate(current, *args, **kwargs):
+                data = original(current, *args, **kwargs)
+                if current == path:
+                    current.rename(folder / "runtime.log.1")
+                return data
+            with patch.object(Path, "read_text", rotate):
+                with self.assertRaisesRegex(RuntimeError, "snapshot changed"):
+                    entries(folder)
+            self.assertEqual([r[2] for r in entries(folder)], [row])
