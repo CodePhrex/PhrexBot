@@ -284,3 +284,29 @@ class LogStreamTests(unittest.TestCase):
             self.assertEqual([r[2] for r in entries(folder) if r > previous], [second])
             (folder / "runtime.log.1").rename(folder / "runtime.log.2")
             self.assertEqual([r[2] for r in entries(folder) if r > previous], [second])
+
+    def test_legacy_unbound_checkpoint_never_replays_or_rebinds(self):
+        from unittest.mock import Mock, patch
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from log_stream import start_log_stream, save_checkpoint
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "logs"
+            folder.mkdir()
+            checkpoint = folder / "slack-C0CM8QC7601.json"
+            save_checkpoint(checkpoint, ("", "", ""))
+            original = checkpoint.read_bytes()
+            (folder / "runtime.log").write_text("2026-11-26 05:30:06,097 INFO Runtime launch requested\n")
+            client = Mock()
+            client.auth_test.return_value = {"team_id": "T_TEST"}
+            client.conversations_info.return_value = {"channel": {
+                "id": "C0CM8QC7601", "name": "phrex-logs",
+                "is_private": True, "is_member": True}}
+            with patch.dict("os.environ", {"PHREX_LOG_CHANNEL": "C0CM8QC7601"}), patch("log_stream.data_root", return_value=root), patch("log_stream.threading.Thread") as thread, patch("log_stream.threading.Event") as event:
+                event.return_value.is_set.side_effect = [False, True]
+                start_log_stream(client, "T_TEST")
+                thread.call_args.kwargs["target"]()
+                event.return_value.wait.assert_called_once_with(30)
+            client.chat_postMessage.assert_not_called()
+            self.assertEqual(checkpoint.read_bytes(), original)
