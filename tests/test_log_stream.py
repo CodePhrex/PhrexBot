@@ -106,7 +106,7 @@ class LogStreamTests(unittest.TestCase):
                 (folder / "runtime.log").write_text(line + "\n")
                 client = Mock()
                 client.auth_test.return_value = {"team_id": "T_TEST"}
-                client.conversations_info.return_value = {"channel": {"id": "C0CM8QC7601", "name": "phrex-logs", "is_private": True, "is_member": True}}
+                client.conversations_info.return_value = {"channel": {"id": "C0CM8QC7601", "name": "phrex-logs", "is_private": True, "is_member": True, "is_shared": False, "is_ext_shared": False, "is_archived": False}}
                 error = RuntimeError("delivery failed")
                 error.response = Mock(status_code=status, headers={"Retry-After": "47"})
                 client.chat_postMessage.side_effect = error
@@ -163,7 +163,7 @@ class LogStreamTests(unittest.TestCase):
             (folder / "runtime.log").write_text("2026-11-26 05:30:06,097 INFO Runtime launch requested\n")
             client = Mock()
             client.auth_test.return_value = {"team_id": "T_TEST"}
-            info = {"id": "C0CM8QC7601", "name": "phrex-logs", "is_private": True, "is_member": True}
+            info = {"id": "C0CM8QC7601", "name": "phrex-logs", "is_private": True, "is_member": True, "is_shared": False, "is_ext_shared": False, "is_archived": False}
             client.conversations_info.side_effect = [{"channel": info}, {"channel": dict(info, is_private=False)}]
             with patch.dict("os.environ", {"PHREX_LOG_CHANNEL": "C0CM8QC7601"}), patch("log_stream.data_root", return_value=root), patch("log_stream.threading.Thread") as thread:
                 start_log_stream(client, "T_TEST")
@@ -183,7 +183,7 @@ class LogStreamTests(unittest.TestCase):
             client.auth_test.return_value = {"team_id": "T_OTHER"}
             client.conversations_info.return_value = {"channel": {
                 "id": "C0CM8QC7601", "name": "phrex-logs",
-                "is_private": True, "is_member": True}}
+                "is_private": True, "is_member": True, "is_shared": False, "is_ext_shared": False, "is_archived": False}}
             with patch.dict("os.environ", {"PHREX_LOG_CHANNEL": "C0CM8QC7601"}), patch("log_stream.data_root", return_value=root), patch("log_stream.threading.Thread") as thread:
                 start_log_stream(client, "T_TEST")
                 thread.call_args.kwargs["target"]()
@@ -256,7 +256,7 @@ class LogStreamTests(unittest.TestCase):
             client.auth_test.return_value = {"team_id": "T_TEST"}
             client.conversations_info.return_value = {"channel": {
                 "id": "C0CM8QC7601", "name": "phrex-logs",
-                "is_private": True, "is_member": True}}
+                "is_private": True, "is_member": True, "is_shared": False, "is_ext_shared": False, "is_archived": False}}
             with patch.dict("os.environ", {"PHREX_LOG_CHANNEL": "C0CM8QC7601"}), patch("log_stream.data_root", return_value=root), patch("log_stream.threading.Thread") as thread, patch("log_stream.threading.Event") as event:
                 event.return_value.is_set.side_effect = [False, True]
                 start_log_stream(client, "T_TEST")
@@ -302,7 +302,7 @@ class LogStreamTests(unittest.TestCase):
             client.auth_test.return_value = {"team_id": "T_TEST"}
             client.conversations_info.return_value = {"channel": {
                 "id": "C0CM8QC7601", "name": "phrex-logs",
-                "is_private": True, "is_member": True}}
+                "is_private": True, "is_member": True, "is_shared": False, "is_ext_shared": False, "is_archived": False}}
             with patch.dict("os.environ", {"PHREX_LOG_CHANNEL": "C0CM8QC7601"}), patch("log_stream.data_root", return_value=root), patch("log_stream.threading.Thread") as thread, patch("log_stream.threading.Event") as event:
                 event.return_value.is_set.side_effect = [False, True]
                 start_log_stream(client, "T_TEST")
@@ -349,3 +349,25 @@ class LogStreamTests(unittest.TestCase):
             save_checkpoint(path, {"team": "T_TEST", "channel": "C_TEST", "cursor": (line[:23], "runtime.log", line)})
             self.assertEqual(load_bound_checkpoint(path, "T_TEST", "C_TEST"), (line[:23], "runtime.log", line))
             self.assertFalse(path.with_suffix(".tmp").exists())
+
+    def test_missing_channel_safety_flags_fail_closed(self):
+        from unittest.mock import Mock, patch
+        from log_stream import start_log_stream
+        baseline = {"id": "C0CM8QC7601", "name": "phrex-logs", "is_private": True,
+                    "is_member": True, "is_shared": False, "is_ext_shared": False, "is_archived": False}
+        for flag in ("is_shared", "is_ext_shared", "is_archived"):
+            for value in (None, True, 0):
+                with self.subTest(flag=flag, value=value):
+                    info = dict(baseline)
+                    if value is None:
+                        del info[flag]
+                    else:
+                        info[flag] = value
+                    client = Mock()
+                    client.auth_test.return_value = {"team_id": "T_TEST"}
+                    client.conversations_info.return_value = {"channel": info}
+                    with patch.dict("os.environ", {"PHREX_LOG_CHANNEL": "C0CM8QC7601"}), patch("log_stream.threading.Thread") as thread, patch("log_stream.entries") as scan:
+                        start_log_stream(client, "T_TEST")
+                        thread.call_args.kwargs["target"]()
+                    scan.assert_not_called()
+                    client.chat_postMessage.assert_not_called()
