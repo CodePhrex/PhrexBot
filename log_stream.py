@@ -66,6 +66,9 @@ def load_bound_checkpoint(checkpoint, team, channel):
     cursor = state.get("cursor")
     if not isinstance(cursor, list) or len(cursor) != 3 or not all(isinstance(v, str) for v in cursor):
         raise ValueError("Invalid log checkpoint")
+    if cursor != ["", "", ""] and (cursor[1] not in ("runtime.log", "application.log")
+            or not approved(cursor[2]) or cursor[0] != cursor[2][:23]):
+        raise ValueError("Invalid log checkpoint event")
     return tuple(cursor)
 
 
