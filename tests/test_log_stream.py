@@ -263,3 +263,24 @@ class LogStreamTests(unittest.TestCase):
                 thread.call_args.kwargs["target"]()
             client.chat_postMessage.assert_not_called()
             self.assertEqual(load_bound_checkpoint(folder / "slack-C0CM8QC7601.json", "T_TEST", "C0CM8QC7601"), (line[:23], "runtime.log", line))
+
+    def test_cursor_identity_survives_rename_rotation(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from log_stream import entries, save_checkpoint, load_bound_checkpoint
+        with TemporaryDirectory() as d:
+            folder = Path(d)
+            active = folder / "runtime.log"
+            first = "2026-11-26 05:30:06,097 INFO Runtime launch requested"
+            second = "2026-11-26 05:30:07,097 INFO Runtime exited with code 0"
+            active.write_text(first + "\n")
+            cursor = entries(folder)[0]
+            checkpoint = folder / "checkpoint.json"
+            save_checkpoint(checkpoint, {"team": "T_TEST", "channel": "C_TEST", "cursor": cursor})
+            active.rename(folder / "runtime.log.1")
+            active.write_text(second + "\n")
+            previous = load_bound_checkpoint(checkpoint, "T_TEST", "C_TEST")
+            self.assertEqual(entries(folder)[0], previous)
+            self.assertEqual([r[2] for r in entries(folder) if r > previous], [second])
+            (folder / "runtime.log.1").rename(folder / "runtime.log.2")
+            self.assertEqual([r[2] for r in entries(folder) if r > previous], [second])
