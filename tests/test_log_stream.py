@@ -310,3 +310,23 @@ class LogStreamTests(unittest.TestCase):
                 event.return_value.wait.assert_called_once_with(30)
             client.chat_postMessage.assert_not_called()
             self.assertEqual(checkpoint.read_bytes(), original)
+
+    @unittest.skipUnless(__import__("os").name == "posix", "POSIX directory durability")
+    def test_checkpoint_syncs_file_and_directory(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        import os
+        import stat
+        from log_stream import save_checkpoint
+        with TemporaryDirectory() as d:
+            path = Path(d) / "checkpoint.json"
+            kinds = []
+            original = os.fsync
+            def sync(fd):
+                kinds.append(stat.S_ISDIR(os.fstat(fd).st_mode))
+                original(fd)
+            with patch("log_stream.os.fsync", side_effect=sync):
+                save_checkpoint(path, ("", "", ""))
+            self.assertEqual(kinds, [False, True])
+            self.assertTrue(path.exists())
