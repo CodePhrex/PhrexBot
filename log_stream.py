@@ -95,8 +95,8 @@ def start_log_stream(client, team):
         info = client.conversations_info(channel=channel)["channel"]
         return (auth["team_id"] == team and info.get("id") == channel
                 and info.get("is_private") is True and info.get("is_member") is True
-                and not info.get("is_ext_shared") and not info.get("is_shared")
-                and not info.get("is_archived") and info.get("name") == "phrex-logs")
+                and info.get("is_ext_shared") is False and info.get("is_shared") is False
+                and info.get("is_archived") is False and info.get("name") == "phrex-logs")
     def run():
         while not stop.is_set():
             delay = 10
