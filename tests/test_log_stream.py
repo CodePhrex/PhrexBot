@@ -49,6 +49,7 @@ class LogStreamTests(unittest.TestCase):
         from unittest.mock import Mock, patch
         from log_stream import start_log_stream
         for channel_info in (
+            {"id": "C0CM8QC7601", "name": "phrex-logs", "is_private": True, "is_member": True, "is_archived": True},
             {"id": "C0CM8QC7601", "name": "phrex-logs", "is_private": False, "is_member": True},
             {"id": "C0CM8QC7601", "name": "phrex-logs", "is_private": True, "is_member": True, "is_ext_shared": True},
         ):

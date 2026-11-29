@@ -86,7 +86,7 @@ def start_log_stream(client, team):
         return (auth["team_id"] == team and info.get("id") == channel
                 and info.get("is_private") is True and info.get("is_member") is True
                 and not info.get("is_ext_shared") and not info.get("is_shared")
-                and info.get("name") == "phrex-logs")
+                and not info.get("is_archived") and info.get("name") == "phrex-logs")
     def run():
         while not stop.is_set():
             delay = 10
