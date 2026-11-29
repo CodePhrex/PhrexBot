@@ -225,3 +225,18 @@ class LogStreamTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "snapshot changed"):
                     entries(folder)
             self.assertEqual([r[2] for r in entries(folder)], [row])
+
+    def test_bound_checkpoint_rejects_invalid_event_cursor(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from log_stream import save_checkpoint, load_bound_checkpoint
+        with TemporaryDirectory() as d:
+            path = Path(d) / "checkpoint.json"
+            line = "2026-11-26 05:30:06,097 INFO Runtime launch requested"
+            for cursor in ((line[:23], "other.log", line), ("wrong", "runtime.log", line), (line[:23], "runtime.log", line + " secret")):
+                save_checkpoint(path, {"team": "T_TEST", "channel": "C_TEST", "cursor": cursor})
+                with self.assertRaises(ValueError):
+                    load_bound_checkpoint(path, "T_TEST", "C_TEST")
+            cursor = (line[:23], "runtime.log", line)
+            save_checkpoint(path, {"team": "T_TEST", "channel": "C_TEST", "cursor": cursor})
+            self.assertEqual(load_bound_checkpoint(path, "T_TEST", "C_TEST"), cursor)
