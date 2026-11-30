@@ -182,6 +182,9 @@ def main():
                 from production_health import health_report
                 result = health_report(user=body.get("user_id"), team=body.get("team_id"),
                     expected_team=team, administrators=administrators)
+                from health_blocks import health_blocks
+                respond(text=result, blocks=health_blocks(result), response_type="ephemeral")
+                return
             respond(text=result, response_type="ephemeral")
             return
         if is_natural(question) and router is not None and body.get("user_id") in administrators:
