@@ -7,7 +7,8 @@ import requests
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-HELP = "Phrex | Intelligence on Command\n/phrex status [project]\n/phrex builds [project]\n/phrex progress [project]\n/phrex digest [project]\n/phrex alerts [project]\n/phrex approvals [project]\n/phrex security [project]\n/phrex tasks\n/phrex dashboard (administrator)\n/phrex queue | executing | health\n/phrex health inference | health inference result (administrator)\n/phrex cancel [ID] | retry [ID]\n/phrex history | metrics | diagnostics | performance [days]\n/phrex providers | providers health | providers quota | providers metrics | providers timing | providers dashboard (administrator)\n/phrex help"
+from command_reference import help_text, help_blocks
+HELP = help_text()
 PENDING = set()
 
 def parse_repos(raw):
@@ -144,6 +145,10 @@ def main():
             respond(text="Not authorized.", response_type="ephemeral")
             return
         question = body.get("text", "")
+        if question.strip().lower() in ("", "help"):
+            ack()
+            respond(text=HELP, blocks=help_blocks(), response_type="ephemeral")
+            return
         if question.strip().lower().split()[:1] == ["retry"]:
             ack()
             from async_inference import retry_policy, submit_inference
