@@ -8,6 +8,7 @@ from threading import BoundedSemaphore
 from security import EventGate
 from host_telemetry import snapshot
 from intelligence import LocalIntelligence
+from adaptive_metrics import measure
 from adaptive_routing import public_answer, configured_cloud, classify
 
 COMMANDS = frozenset('help status builds progress digest alerts approvals security tasks dashboard'.split())
@@ -94,6 +95,6 @@ class NaturalRouter:
                         live.append({'repository':match.group(1),'availability':'Unavailable'})
                 evidence['targeted_repository_activity']=live
             progress('Waiting for Neural Core')
-            return self.ai.answer(question,evidence,user_id=user,team_id=team,expected_team=self.team,administrators=self.admins, **({'on_chunk':on_chunk} if on_chunk is not None else {}))
+            return measure("Neural Core", lambda: self.ai.answer(question,evidence,user_id=user,team_id=team,expected_team=self.team,administrators=self.admins, **({'on_chunk':on_chunk} if on_chunk is not None else {})))
         finally:
             self.slots.release()
