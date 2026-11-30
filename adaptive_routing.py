@@ -102,9 +102,11 @@ def configured_cloud():
     return cloud_configuration()[1]
 
 
-def public_answer(cloud, local, question, **identity):
+def public_answer(cloud, local, question, *, progress=None, **identity):
+    progress = progress or (lambda stage: None)
     if cloud is not None:
         try:
+            progress("Neural Cloud | Processing public request")
             name = next((label for label, cls in [("Groq", GroqProvider)] + [(v[0], v[1]) for v in PROVIDERS.values()] if isinstance(cloud, cls)), None)
             call = lambda: cloud.answer(question, public_approved=True, **identity)
             return measure("Neural Cloud", lambda: measure(name, call) if name else call())
@@ -114,8 +116,10 @@ def public_answer(cloud, local, question, **identity):
     if (os.getenv("PHREX_NEURAL_LITE_ENABLED") == "true"
             and classify(question)[1] and len(question) <= 512
             and isinstance(local, LocalIntelligence)):
+        progress("Neural Lite | Processing general knowledge")
         return measure("Neural Lite", lambda: LocalIntelligence(
             "llama3.2:latest", lightweight=True).answer(question, {}, **identity))
+    progress("Neural Core | Processing local request")
     return measure("Neural Core", lambda: local_public_answer(local, question, **identity))
 
 

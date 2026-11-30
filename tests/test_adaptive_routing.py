@@ -43,3 +43,14 @@ class RoutingTests(unittest.TestCase):
     @patch.dict("os.environ", {"PHREX_CLOUD_ENABLED": "true", "PHREX_CLOUD_PROVIDER": "unknown"}, clear=True)
     def test_unknown_provider(self):
         self.assertIsNone(configured_cloud())
+
+class TierFeedbackTests(unittest.TestCase):
+    def test_cloud_fallback_reports_actual_attempts(self):
+        from unittest.mock import Mock, patch
+        cloud = Mock()
+        cloud.answer.side_effect = RuntimeError('unavailable')
+        local = Mock()
+        stages = []
+        with patch.dict('os.environ', {'PHREX_NEURAL_LITE_ENABLED':'false'}):
+            public_answer(cloud, local, 'hello', progress=stages.append)
+        self.assertEqual(stages, ['Neural Cloud | Processing public request', 'Neural Core | Processing local request'])
