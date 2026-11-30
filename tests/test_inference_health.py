@@ -1,8 +1,18 @@
 import unittest
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 from inference_health import probe
 
 class InferenceHealthTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        mock = patch("inference_health.observation_path", return_value=Path(directory.name)/"health.json")
+        mock.start(); self.addCleanup(mock.stop)
+        memory = patch("inference_health._OBSERVATION", None)
+        memory.start(); self.addCleanup(memory.stop)
+
     def args(self):
         return dict(user="admin", team="T", expected_team="T", administrators={"admin"}, model="local")
 
@@ -40,3 +50,14 @@ class InferenceHealthTests(unittest.TestCase):
         self.assertIn("not tested", latest_observation("different"))
         record("local", "unavailable")
         self.assertIn("unavailable", latest_observation("local"))
+
+    def test_restart_and_staleness(self):
+        from inference_health import record, latest_observation, observation_path
+        with patch("inference_health.time.time", return_value=1000):
+            record("local", "response generated; duration 324ms")
+        with patch("inference_health._OBSERVATION", None), patch("inference_health.time.time", return_value=1400):
+            self.assertIn("historical", latest_observation("local"))
+            self.assertIn("324ms", latest_observation("local"))
+            self.assertNotIn("local", observation_path().read_text())
+            observation_path().write_text("invalid")
+            self.assertIn("not tested", latest_observation("local"))

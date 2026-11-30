@@ -1,21 +1,81 @@
 """Explicit local inference probe; no operational evidence or raw output."""
 import threading
+import hashlib
+import json
+import math
+import os
+import re
+import tempfile
+from runtime_paths import data_root
 import time
 import requests
 
 _LOCK = threading.Lock()
 _OBSERVATION = None
 
+def observation_path():
+    return data_root() / "inference-health.json"
+
+
+def model_key(model):
+    return hashlib.sha256(model.encode("utf-8")).hexdigest()
+
+
+def valid_result(result):
+    return isinstance(result, str) and bool(re.fullmatch(r"unavailable|no answer|response generated; duration [0-9]{1,10}ms", result))
+
+
+def load_observation():
+    try:
+        path = observation_path()
+        with path.open("rb") as stream:
+            raw = stream.read(4097)
+        if len(raw) > 4096:
+            return None
+        item = json.loads(raw)
+        if not isinstance(item, dict) or item.get("version") != 1:
+            return None
+        key, stamp, result = item["model"], item["timestamp"], item["result"]
+        if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key) or type(stamp) not in (int, float) or not math.isfinite(stamp) or not valid_result(result):
+            return None
+        return key, stamp, result
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return None
+
+
 def latest_observation(model):
-    item = _OBSERVATION
-    if item is None or item[0] != model:
+    item = _OBSERVATION or load_observation()
+    if item is None or item[0] != model_key(model):
         return "AI inference: not tested"
-    age = max(0, int(time.monotonic() - item[1]))
-    return f"AI inference: {item[2]}; last test {age}s ago"
+    age = time.time() - item[1]
+    if age < 0:
+        return "AI inference: observation time invalid"
+    freshness = "historical; " if age > 300 else ""
+    return f"AI inference: {freshness}{item[2]}; last test {int(age)}s ago"
+
 
 def record(model, result):
     global _OBSERVATION
-    _OBSERVATION = (model, time.monotonic(), result)
+    if not valid_result(result):
+        raise ValueError("Invalid diagnostic outcome")
+    _OBSERVATION = (model_key(model), time.time(), result)
+    temporary = None
+    try:
+        path = observation_path()
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+            temporary = stream.name
+            json.dump(dict(version=1, model=_OBSERVATION[0], timestamp=_OBSERVATION[1], result=result), stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except (OSError, ValueError, KeyError):
+        return "AI inference: " + result + "; observation not saved"
+    finally:
+        if temporary:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
     return "AI inference: " + result
 
 
