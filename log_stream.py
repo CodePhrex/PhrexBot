@@ -3,6 +3,7 @@ import os
 import re
 import json
 import threading
+import logging
 from collections import Counter
 from pathlib import Path
 from runtime_paths import data_root
@@ -141,6 +142,11 @@ def load_bound_checkpoint(checkpoint, team, channel):
 
 MAX_CONSUMED = 250_000
 
+def checkpoint_capacity(ids):
+    """Expose capacity without deleting replay protection."""
+    return "full" if len(ids) >= MAX_CONSUMED else "warning" if len(ids) >= MAX_CONSUMED * 0.8 else "ok"
+
+
 
 def load_snapshot_checkpoint(checkpoint, team, channel):
     """Validate a versioned, destination-bound set of consumed record IDs."""
@@ -190,6 +196,9 @@ def start_log_stream(client, team):
                     persist(set(rows))
                     stop.wait(delay)
                     continue
+                capacity = checkpoint_capacity(previous)
+                if capacity != "ok":
+                    logging.getLogger("phrex.log_stream").warning("Log checkpoint capacity: %s", capacity)
                 pending = [key for key in rows if key not in previous]
                 for key in pending[:25]:
                     if stop.is_set():
