@@ -29,4 +29,4 @@ class PerformanceContractTests(unittest.TestCase):
             payload = replies.call_args.kwargs
             self.assertEqual(payload['response_type'],'ephemeral')
             self.assertIn('beta: Data unavailable',payload['text'])
-            self.assertRegex(payload['blocks'][-1]['elements'][0]['text'],r'^Ref [0-9a-f]{4} \| Elapsed:')
+            self.assertRegex(payload['blocks'][-1]['elements'][0]['text'],r'^Operational Intelligence \| Ref [0-9a-f]{4} \| Elapsed:')
