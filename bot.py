@@ -7,7 +7,7 @@ import requests
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-HELP = "Phrex | Intelligence on Command\n/phrex status [project]\n/phrex builds [project]\n/phrex progress [project]\n/phrex digest [project]\n/phrex alerts [project]\n/phrex approvals [project]\n/phrex security [project]\n/phrex tasks\n/phrex dashboard (administrator)\n/phrex queue | executing | health\n/phrex cancel [ID] | retry [ID]\n/phrex history | metrics | diagnostics | performance [days]\n/phrex help"
+HELP = "Phrex | Intelligence on Command\n/phrex status [project]\n/phrex builds [project]\n/phrex progress [project]\n/phrex digest [project]\n/phrex alerts [project]\n/phrex approvals [project]\n/phrex security [project]\n/phrex tasks\n/phrex dashboard (administrator)\n/phrex queue | executing | health\n/phrex health inference (administrator)\n/phrex cancel [ID] | retry [ID]\n/phrex history | metrics | diagnostics | performance [days]\n/phrex help"
 PENDING = set()
 
 def parse_repos(raw):
@@ -163,6 +163,15 @@ def main():
             from diagnostic_commands import diagnostic_command
             from diagnostic_renderer import diagnostic_payload
             respond(**diagnostic_payload(diagnostic_command(question, body)))
+            return
+        if question.strip().lower() == "health inference":
+            ack()
+            from inference_health import probe
+            try:
+                result = probe(user=body.get("user_id"), team=body.get("team_id"), expected_team=team, administrators=administrators, model=model)
+            except PermissionError:
+                result = "Administrator access required."
+            respond(text=result, response_type="ephemeral")
             return
         from execution_commands import execution_command
         from async_inference import registry
