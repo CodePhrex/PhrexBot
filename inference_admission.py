@@ -13,6 +13,8 @@ def admission():
     if not _LOCK.acquire(blocking=False):
         raise ResourceBusy("Local intelligence busy")
     try:
+        if psutil.cpu_percent(interval=0.25) >= 95:
+            raise ResourceBusy("Local intelligence deferred: CPU pressure")
         memory = psutil.virtual_memory()
         if memory.percent >= 95 or memory.available < 512 * 1024**2:
             raise ResourceBusy("Local intelligence deferred: memory pressure")

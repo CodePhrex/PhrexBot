@@ -100,7 +100,11 @@ def probe(*, user, team, expected_team, administrators, model):
                     return record(model, "no answer")
                 return record(model, f"response generated; duration {int((time.monotonic()-start)*1000)}ms") + "; " + timing_summary(payload)
     except ResourceBusy:
-        return "AI inference: deferred; local intelligence busy or memory pressure"
+        return "AI inference: deferred; local intelligence busy or CPU/memory pressure"
+    except requests.Timeout:
+        return record(model, "unavailable") + "; engine request timed out"
+    except requests.ConnectionError:
+        return record(model, "unavailable") + "; engine connection failed"
     except (requests.RequestException, ValueError, KeyError, TypeError):
         return record(model, "unavailable")
     finally:
