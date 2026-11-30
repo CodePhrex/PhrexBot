@@ -26,6 +26,11 @@ def report_symbol(state, command):
     return indicator(state, command) or ":information_source:"
 
 def workflow_links(url, state, command):
+    if command == "status":
+        match = re.fullmatch(r"https://github\.com/CodePhrex/([A-Za-z0-9_.-]+)", url)
+        if not match or match.group(1) in {".", ".."}:
+            return ""
+        return f"\n*Explore:* <{url}/pulls|Pull requests> · <{url}/actions|CI workflows>"
     if command != "alerts":
         return ""
     match = re.fullmatch(r"https://github\.com/CodePhrex/([A-Za-z0-9_.-]+)", url)
