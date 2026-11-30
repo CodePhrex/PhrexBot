@@ -1,7 +1,21 @@
 """Read-only local telemetry for authorized administrators."""
 import os
+import time
 from runtime_health import inventory_health, inventory_path
 from runtime_paths import data_root
+
+
+def windows_service_lines():
+    import psutil
+    try:
+        service = psutil.win_service_get("PhrexIntelligence").as_dict()
+        status = service.get("status")
+        mode = service.get("start_type")
+        status = status if status in {"running", "stopped", "paused", "start_pending", "stop_pending", "continue_pending", "pause_pending"} else "unknown"
+        mode = mode if mode in {"automatic", "manual", "disabled"} else "unknown"
+        return [f"Windows service state: {status}", f"Windows service startup: {mode}"]
+    except (AttributeError, OSError, psutil.Error):
+        return ["Windows service state: unknown", "Windows service startup: unknown"]
 
 
 def health_report(*, user, team, expected_team, administrators):
@@ -21,7 +35,13 @@ def health_report(*, user, team, expected_team, administrators):
             lines.append(f"{label}: {probe():.1f}%")
         except (OSError, ValueError, KeyError, psutil.Error):
             lines.append(f"{label}: unknown")
-    lines.extend(["Windows service state: not tested", "Slack command delivery: responsive",
+    try:
+        uptime = max(0, int(time.time() - psutil.Process().create_time()))
+        lines.append(f"Runtime uptime: {uptime}s")
+    except (OSError, ValueError, psutil.Error):
+        lines.append("Runtime uptime: unknown")
+    lines.extend(windows_service_lines())
+    lines.extend(["Slack command delivery: responsive",
                   "GitHub connectivity: not tested", "AI engine connectivity: not tested",
                   "Recovery configuration: not tested"])
     return "\n".join(lines)
