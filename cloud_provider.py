@@ -1,8 +1,37 @@
-﻿from typing import Protocol
+from typing import Protocol
 import requests
+from threading import Lock
+from time import monotonic
 
 class CloudProvider(Protocol):
     def answer(self, question, *, user_id, team_id, expected_team, administrators, public_approved=False): ...
+
+class ProviderCircuit:
+    """Single-flight admission and process-lifetime suspension."""
+    def __init__(self, clock=monotonic):
+        self.clock = clock
+        self.lock = Lock()
+        self.until = 0
+
+    def acquire(self):
+        if not self.lock.acquire(blocking=False):
+            raise RuntimeError("Cloud provider busy")
+        if self.clock() < self.until:
+            self.lock.release()
+            raise RuntimeError("Cloud provider cooling down")
+
+    def failure(self, status=None, retry_after=None):
+        if status in (401, 402, 403):
+            self.until = float("inf")
+        elif status == 429:
+            try:
+                delay = max(60, int(retry_after))
+            except (ValueError, TypeError):
+                delay = 60
+            self.until = self.clock() + delay
+        else:
+            self.until = self.clock() + 30
+
 
 class GroqProvider:
     def __init__(self, api_key, session=None):
@@ -10,6 +39,7 @@ class GroqProvider:
             raise ValueError("Groq credential required")
         self._key = api_key
         self.session = session or requests.Session()
+        self.circuit = ProviderCircuit()
 
     def answer(self, question, *, user_id, team_id, expected_team, administrators, public_approved=False):
         if public_approved is not True or not expected_team or team_id != expected_team or not user_id or user_id == "*" or user_id not in administrators:
@@ -18,13 +48,19 @@ class GroqProvider:
         canonical = question.strip().lower().rstrip(".!? ") if isinstance(question, str) else ""
         if not canonical or len(canonical) > 4000 or not classify(canonical)[1] or classify(canonical)[0] != canonical:
             raise PermissionError("Public question required")
+        self.circuit.acquire()
         try:
             with self.session.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer " + self._key}, json={"model": "openai/gpt-oss-20b", "messages": [{"role": "user", "content": canonical}], "max_completion_tokens": 256}, timeout=(5, 30), allow_redirects=False) as response:
                 if response.status_code != 200:
+                    self.circuit.failure(response.status_code, response.headers.get("Retry-After"))
                     raise RuntimeError("Groq unavailable: HTTP " + str(response.status_code))
                 content = response.json()["choices"][0]["message"]["content"]
                 if not isinstance(content, str) or not content.strip():
+                    self.circuit.failure()
                     raise RuntimeError("Groq returned no answer")
                 return content[:12000]
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+            self.circuit.failure()
             raise RuntimeError("Groq request failed") from None
+        finally:
+            self.circuit.lock.release()
