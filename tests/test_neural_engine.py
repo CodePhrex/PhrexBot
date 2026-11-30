@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch as admission_patch, Mock as AdmissionMock
 from unittest.mock import MagicMock
 from intelligence import LocalIntelligence
 from neural_engine import CloudProbe
@@ -22,3 +23,10 @@ class NeuralEngineTests(unittest.TestCase):
                          {"available": False, "status_code": 402})
         self.assertEqual(session.post.call_args.kwargs["json"]["messages"][0]["content"],
                          "Reply with the word ready.")
+
+
+def setUpModule():
+    global _admission_fixture
+    _admission_fixture = admission_patch("inference_admission.psutil.virtual_memory", return_value=AdmissionMock(percent=50, available=2*1024**3))
+    _admission_fixture.start()
+    unittest.addModuleCleanup(_admission_fixture.stop)
