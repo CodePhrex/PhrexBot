@@ -5,7 +5,7 @@ import time
 from contextlib import closing
 from statistics import median
 
-ENGINES = ("Neural Cloud", "Neural Core", "Groq", "Gemini", "OpenRouter", "Cerebras")
+ENGINES = ("Neural Cloud", "Neural Core", "Neural Lite", "Groq", "Gemini", "OpenRouter", "Cerebras")
 RETENTION = 30 * 86400
 MAX_ROWS = 100000
 

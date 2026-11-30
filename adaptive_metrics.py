@@ -40,7 +40,7 @@ def lines():
     with _lock:
         result = []
         for name, (count, successes, total) in _stats.items():
-            if name not in ("Neural Cloud", "Neural Core") and not count:
+            if name not in ("Neural Cloud", "Neural Core", "Neural Lite") and not count:
                 continue
             result.append(f"AI {name}: {successes}/{count} completed; mean attempt {total//count}ms" if count else f"AI {name}: not tested")
         result.append(f"AI cloud fallbacks: {_fallbacks}")
