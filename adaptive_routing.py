@@ -2,6 +2,7 @@
 import os
 import re
 import requests
+from adaptive_metrics import measure, fallback
 from neural_engine import CloudIntelligence
 
 def configured_cloud():
@@ -13,10 +14,10 @@ def configured_cloud():
 def public_answer(cloud, local, question, **identity):
     if cloud is not None:
         try:
-            return cloud.answer(question, public_approved=True, **identity)
+            return measure("Neural Cloud", lambda: cloud.answer(question, public_approved=True, **identity))
         except (requests.RequestException, RuntimeError):
-            pass
-    return local.answer(question, {}, **identity)
+            fallback()
+    return measure("Neural Core", lambda: local.answer(question, {}, **identity))
 
 
 # Closed vocabulary: never forward arbitrary free text based on a keyword guess.

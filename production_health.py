@@ -7,6 +7,7 @@ from runtime_health import inventory_health, inventory_path
 from runtime_paths import data_root
 from ollama_readiness import readiness
 from inference_health import latest_observation
+from adaptive_metrics import lines as adaptive_lines
 
 
 def windows_service_lines():
@@ -33,6 +34,10 @@ def ai_engine_lines():
     lines = [f"AI engine connectivity: {connectivity}", f"AI model availability: {model}", latest_observation(configured_model)]
     if state != "disabled":
         lines.append(f"AI readiness probe duration: {elapsed}ms")
+    cloud = os.getenv("PHREX_CLOUD_ENABLED") == "true"
+    model = os.getenv("PHREX_CLOUD_MODEL", "").strip()
+    lines.append("AI cloud configuration: " + ("disabled" if not cloud else "configured; live readiness unverified" if model.lower().endswith(":cloud") else "invalid or missing model"))
+    lines.extend(adaptive_lines())
     return lines
 
 
