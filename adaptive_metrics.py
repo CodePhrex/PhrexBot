@@ -1,6 +1,15 @@
 """Process-local aggregate metrics; never retain question or response text."""
 from threading import Lock
 from time import monotonic
+import sqlite3
+from historical_metrics import History
+from runtime_paths import data_root
+
+def persist(engine, success, elapsed):
+    try:
+        History(data_root() / "inference-history.db").record(engine, success, elapsed)
+    except (sqlite3.Error, OSError, ValueError, KeyError):
+        pass  # Telemetry failure must not mask inference outcomes.
 
 _lock = Lock()
 _stats = {name: [0, 0, 0] for name in ("Neural Cloud", "Neural Core")}
@@ -20,6 +29,7 @@ def measure(engine, call):
             row[0] += 1
             row[1] += int(success)
             row[2] += elapsed
+        persist(engine, success, elapsed)
 
 def fallback():
     global _fallbacks
