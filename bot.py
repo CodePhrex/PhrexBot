@@ -173,6 +173,8 @@ def main():
         if question.strip().lower() == "health inference":
             ack()
             from inference_health import probe
+            if body.get("user_id") in administrators:
+                respond(text="PHREX | Local inference diagnostic started. Results may take up to 90 seconds or longer.", response_type="ephemeral")
             try:
                 result = probe(user=body.get("user_id"), team=body.get("team_id"), expected_team=team, administrators=administrators, model=model)
             except PermissionError:
