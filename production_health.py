@@ -1,6 +1,5 @@
 """Read-only local telemetry for authorized administrators."""
 import os
-from pathlib import Path
 from runtime_health import inventory_health, inventory_path
 from runtime_paths import data_root
 
@@ -13,14 +12,14 @@ def health_report(*, user, team, expected_team, administrators):
     try:
         inventory = inventory_health(inventory_path())
         lines.append("Repository inventory: " + inventory["state"])
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError):
         lines.append("Repository inventory: unknown")
     for label, probe in (("CPU", lambda: psutil.cpu_percent(interval=0.1)),
                          ("Memory", lambda: psutil.virtual_memory().percent),
                          ("Storage", lambda: psutil.disk_usage(str(data_root())).percent)):
         try:
             lines.append(f"{label}: {probe():.1f}%")
-        except (OSError, ValueError, psutil.Error):
+        except (OSError, ValueError, KeyError, psutil.Error):
             lines.append(f"{label}: unknown")
     lines.extend(["Windows service state: not tested", "Slack command delivery: responsive",
                   "GitHub connectivity: not tested", "AI engine connectivity: not tested",
