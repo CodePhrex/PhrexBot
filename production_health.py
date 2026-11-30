@@ -1,6 +1,7 @@
 """Read-only local telemetry for authorized administrators."""
 import os
 import time
+import requests
 from runtime_health import inventory_health, inventory_path
 from runtime_paths import data_root
 from ollama_readiness import readiness
@@ -32,6 +33,24 @@ def ai_engine_lines():
     return lines
 
 
+def github_health_lines():
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    if not token:
+        return ["GitHub connectivity: not configured"]
+    start = time.monotonic()
+    try:
+        response = requests.get("https://api.github.com/rate_limit", headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}, timeout=(2, 3), allow_redirects=False)
+        if response.status_code != 200:
+            return ["GitHub connectivity: HTTP " + str(response.status_code)]
+        core = response.json()["resources"]["core"]
+        remaining, limit = core["remaining"], core["limit"]
+        if type(remaining) is not int or type(limit) is not int or not 0 <= remaining <= limit:
+            raise ValueError("Invalid quota")
+        return ["GitHub connectivity: responsive", f"GitHub core quota: {remaining}/{limit}", f"GitHub probe duration: {int((time.monotonic()-start)*1000)}ms"]
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return ["GitHub connectivity: unknown"]
+
+
 def health_report(*, user, team, expected_team, administrators):
     if not user or user == "*" or team != expected_team or not expected_team or user not in administrators:
         raise PermissionError("Administrator access required")
@@ -55,8 +74,7 @@ def health_report(*, user, team, expected_team, administrators):
     except (OSError, ValueError, psutil.Error):
         lines.append("Runtime uptime: unknown")
     lines.extend(windows_service_lines())
-    lines.extend(["Slack command delivery: responsive",
-                  "GitHub connectivity: not tested",
-                  "Recovery configuration: not tested"])
+    lines.extend(["Slack command delivery: responsive", "Recovery configuration: not tested"])
+    lines.extend(github_health_lines())
     lines.extend(ai_engine_lines())
     return "\n".join(lines)
