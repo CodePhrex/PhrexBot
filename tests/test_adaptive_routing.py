@@ -5,13 +5,17 @@ from adaptive_routing import public_answer, configured_cloud, classify
 class RoutingTests(unittest.TestCase):
     def test_cloud_first(self):
         cloud, local = Mock(), Mock()
-        self.assertEqual(public_answer(cloud, local, "hello"), cloud.answer.return_value)
+        cloud.answer.return_value = "cloud answer"
+        answer = public_answer(cloud, local, "hello")
+        self.assertEqual(answer, cloud.answer.return_value)
+        self.assertEqual(answer.tier, "Neural Cloud")
         cloud.answer.assert_called_once_with("hello", public_approved=True)
         local.answer.assert_not_called()
     def test_fallback(self):
         cloud, local = Mock(), Mock()
         cloud.answer.side_effect = RuntimeError()
-        public_answer(cloud, local, "hello")
+        local.answer.return_value = "local answer"
+        self.assertEqual(public_answer(cloud, local, "hello").tier, "Neural Core")
         local.answer.assert_called_once_with("hello", {})
     def test_denied(self):
         cloud, local = Mock(), Mock()
@@ -50,6 +54,7 @@ class TierFeedbackTests(unittest.TestCase):
         cloud = Mock()
         cloud.answer.side_effect = RuntimeError('unavailable')
         local = Mock()
+        local.answer.return_value = "local answer"
         stages = []
         with patch.dict('os.environ', {'PHREX_NEURAL_LITE_ENABLED':'false'}):
             public_answer(cloud, local, 'hello', progress=stages.append)

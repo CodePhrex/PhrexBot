@@ -1,5 +1,6 @@
 """Bounded read-only natural language routing."""
 import re
+from response_attribution import AttributedAnswer
 import os
 import json
 from knowledge import ProjectStore
@@ -64,7 +65,7 @@ class NaturalRouter:
             intent = operational_intent(question)
             if intent:
                 progress('Retrieving GitHub intelligence')
-                return self.report(intent, self.repos, self.token)
+                return AttributedAnswer(self.report(intent, self.repos, self.token), 'Operational Intelligence')
             question, cloud_safe = classify(question)
             if not question:
                 raise ValueError('Invalid question')
@@ -104,6 +105,6 @@ class NaturalRouter:
                         live.append({'repository':match.group(1),'availability':'Unavailable'})
                 evidence['targeted_repository_activity']=live
             progress('Waiting for Neural Core')
-            return measure("Neural Core", lambda: self.ai.answer(question,evidence,user_id=user,team_id=team,expected_team=self.team,administrators=self.admins, **({'on_chunk':on_chunk} if on_chunk is not None else {})))
+            return AttributedAnswer(measure("Neural Core", lambda: self.ai.answer(question,evidence,user_id=user,team_id=team,expected_team=self.team,administrators=self.admins, **({'on_chunk':on_chunk} if on_chunk is not None else {}))), "Neural Core")
         finally:
             self.slots.release()
