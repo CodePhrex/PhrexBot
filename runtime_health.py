@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from runtime_paths import data_root
 from contextlib import closing
 
 def inventory_health(path, now=None):
@@ -42,10 +43,15 @@ def process_health(root, processes):
             continue
     return {"state": "observed" if found else "not_observed", "process_count": len(found)}
 
+def inventory_path(env=None):
+    env = os.environ if env is None else env
+    return Path(env.get("PHREX_PROJECT_DB") or data_root(env) / "projects.db")
+
+
 def main():
     import psutil
     root = Path(__file__).resolve().parent
-    db = Path(os.environ["LOCALAPPDATA"]) / "CodePhrex" / "Phrex" / "projects.db"
+    db = inventory_path()
     result = {"captured_at": datetime.now(timezone.utc).isoformat(),
               "runtime": process_health(root, psutil.process_iter(["pid", "cmdline", "cwd"], ad_value=None)),
               "inventory": inventory_health(db),
