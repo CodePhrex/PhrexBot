@@ -1,5 +1,36 @@
 """Private, content-free provider reports; no external requests."""
 import sqlite3
+from threading import Lock
+from time import monotonic
+import requests
+from cloud_provider import GroqProvider
+from adaptive_routing import PROVIDERS as REGISTRY
+from adaptive_metrics import measure
+
+_benchmark_lock = Lock()
+
+def benchmark(cloud, identity):
+    if not _benchmark_lock.acquire(blocking=False):
+        return "Benchmark already running."
+    try:
+        engines = cloud.engines if isinstance(cloud, ProviderChain) else [("single", cloud)]
+        lines = ["PHREX | Provider benchmark (one public greeting per configured provider)"]
+        for _, engine in engines:
+            label = next((name for name, cls in [("Groq", GroqProvider)] + [(v[0],v[1]) for v in REGISTRY.values()] if isinstance(engine, cls)), None)
+            if label is None:
+                continue
+            start = monotonic()
+            try:
+                result = measure(label, lambda: engine.answer("hello", public_approved=True, **identity))
+                status = "response generated" if isinstance(result,str) and result.strip() else "no answer"
+            except PermissionError:
+                return "Benchmark authorization denied."
+            except (RuntimeError, requests.RequestException):
+                status = "unavailable"
+            lines.append(f"{label}: {status}; {int((monotonic()-start)*1000)}ms")
+        return "\n".join(lines) if len(lines)>1 else "No eligible runtime cloud providers."
+    finally:
+        _benchmark_lock.release()
 from adaptive_routing import cloud_configuration, ProviderChain
 from historical_metrics import History
 from runtime_paths import data_root
@@ -11,6 +42,8 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
     if not expected_team or team != expected_team or not user or user == "*" or user not in administrators:
         return "Administrator access required."
     command = question.strip().lower()
+    if command == "providers benchmark":
+        return benchmark(cloud, dict(user_id=user, team_id=team, expected_team=expected_team, administrators=administrators))
     lines = ["PHREX | Intelligence Center"]
     if command in ("providers", "providers health", "providers quota"):
         status, configured = cloud_configuration()
@@ -54,4 +87,4 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
         except (sqlite3.Error, OSError, ValueError, KeyError):
             lines.append("Historical metrics unavailable.")
         return "\n".join(lines)
-    return "Available: providers | providers health | providers quota | providers metrics. Benchmark not available."
+    return "Available: providers | providers health | providers quota | providers metrics. providers benchmark."
