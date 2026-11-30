@@ -52,6 +52,22 @@ def github_health_lines():
         return ["GitHub connectivity: unknown"]
 
 
+def parse_recovery(output):
+    import re
+    if not re.search(r"^SERVICE_NAME:[ \t]*PhrexIntelligence[ \t]*$", output, re.MULTILINE):
+        return "unknown"
+    match = re.search(r"^[ \t]*FAILURE_ACTIONS[ \t]*:[ \t]*(.*)$", output, re.MULTILINE)
+    if not match:
+        if all(re.search(r"^[ \t]*" + label + r"[ \t]*:", output, re.MULTILINE) for label in (r"RESET_PERIOD \(in seconds\)", "REBOOT_MESSAGE", "COMMAND_LINE")):
+            return "not configured"
+        return "unknown"
+    actions = [match.group(1)] + output[match.end():].splitlines()
+    actions = [line.strip() for line in actions if line.strip()]
+    if not actions or any(not re.match(r"^(RESTART|NONE|REBOOT|RUN PROCESS)\b", line) for line in actions):
+        return "unknown"
+    return "restart configured" if any(line.startswith("RESTART") for line in actions) else "no restart configured"
+
+
 def recovery_lines():
     if os.name != "nt":
         return ["Recovery configuration: unknown"]
@@ -61,12 +77,7 @@ def recovery_lines():
         result = subprocess.run([executable, "qfailure", "PhrexIntelligence"], capture_output=True, text=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
         if result.returncode != 0:
             return ["Recovery configuration: unknown"]
-        # English SCM output only; unrecognized/localized output remains unknown.
-        import re
-        actions = re.findall(r"(?:FAILURE_ACTIONS\s*:\s*|^\s+)(RESTART|NONE|REBOOT|RUN PROCESS)\b", result.stdout, re.MULTILINE)
-        if not actions:
-            return ["Recovery configuration: unknown"]
-        return ["Recovery configuration: " + ("restart configured" if "RESTART" in actions else "no restart configured")]
+        return ["Recovery configuration: " + parse_recovery(result.stdout)]
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         return ["Recovery configuration: unknown"]
 
