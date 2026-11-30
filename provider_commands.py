@@ -46,6 +46,12 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
     if not expected_team or team != expected_team or not user or user == "*" or user not in administrators:
         return "Administrator access required."
     command = " ".join(question.lower().split())
+    if command == "providers timing":
+        from timing_dashboard import timing_report
+        try:
+            return timing_report(data_root() / "inference-timing.db")
+        except (sqlite3.Error, OSError, ValueError, KeyError):
+            return "PHREX | Inference timing\nTiming observations unavailable."
     if command == "providers benchmark":
         if cloud is None:
             return "PHREX | Provider benchmark\nNo eligible runtime cloud providers; cloud disabled or unavailable."
@@ -108,4 +114,4 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
         except (sqlite3.Error, OSError, ValueError, KeyError):
             lines.append("Historical metrics unavailable.")
         return "\n".join(lines)
-    return "Available: providers | providers health | providers quota | providers metrics | providers benchmark."
+    return "Available: providers | providers health | providers quota | providers metrics | providers timing | providers benchmark."
