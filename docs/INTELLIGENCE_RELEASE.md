@@ -1,0 +1,50 @@
+# Intelligence release candidate
+
+Candidate: ed00f1e6477296276acb60f70a38458e23fa22e1
+Previously verified application baseline: 755eeebe040b8562705f8fe25dc3c5228eba4eff.
+Compare shows 66 commits ahead, no divergence, no dependency or service configuration changes. Reverify installed baseline before deployment; this document is not evidence of installation.
+
+## Application manifest
+
+Modified modules (back up and verify baseline hashes):
+- adaptive_routing.py
+- async_inference.py
+- bot.py
+- cloud_provider.py
+- inference_telemetry.py
+- intelligence.py
+- natural.py
+- private_presentation.py
+- provider_commands.py
+
+New modules (verify absent before copying):
+- comparative_benchmark.py
+- groq_registry.py
+- groq_selection.py
+- model_quota.py
+- orpheus_transport.py
+- prompt_screening.py
+- response_attribution.py
+- screening_transport.py
+- timing_dashboard.py
+- timing_history.py
+- voice_synthesis.py
+- voice_transcription.py
+- whisper_transport.py
+
+## Deployment gates
+
+1. Verify candidate CI, clean pinned checkout, full unittest discovery and pip check with the validation environment. Verify actual installed service executable, application directory and running state.
+2. In elevated PowerShell, confirm installed hashes against the baseline Git blobs, new modules absent, and existing protected data root and configuration. Abort on mismatch. Do not print secrets. Keep cloud disabled; do not change service identity, recovery policy, ACLs or configuration.
+3. Create a timestamped protected backup of all nine modified files. Record hashes and candidate hashes for all 22 modules. Verify backup before stopping service.
+4. Stop PhrexIntelligence and wait for Stopped (45 seconds maximum); copy only manifest modules from pinned candidate. Verify all destination hashes. Start service and wait for Running (45 seconds maximum); recheck after 10 seconds and verify Slack readiness.
+5. On copy, hash, start or readiness failure, stop service, restore all nine originals, remove only the 13 newly introduced files, verify baseline hashes, restart and verify readiness. If stop fails, do not modify live files. If rollback fails, escalate and do not claim recovery. Preserve databases and logs; do not overwrite live state with stale backups.
+6. Record deployed SHA, hashes, backup path, service state, CI and acceptance evidence. No automatic activation of cloud, screening or voice.
+
+## Acceptance
+
+Follow PERFORMANCE_ACCEPTANCE.md: five trials each, first separate, median and maximum, actual wall time. Verify one progress message maximum and private final footer with successful tier, four-character reference and elapsed time. Instant and error paths may have no tier. Test fallback and unauthorized identities in controlled tests. Verify providers dashboard, timing and quota reports; missing data must be explicit. Check timing DB integrity and service health. Record failed/unverified targets, never infer success from CI.
+
+## Deferred activation
+
+Cloud requires explicit free-tier confirmation, credentials, verified project limits and separately approved activation. Screening and voice transports are foundations only: persistent quota, consent, runtime wiring and live API verification remain open. Autumn is configured but not operational. No exact model/provider attribution or instant tier attribution is claimed. No reboot/sign-out or recovery fault injection without separate approval. This runbook does not execute deployment or certify rollback.
