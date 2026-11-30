@@ -196,10 +196,7 @@ def main():
             ack({"response_type": "ephemeral", "text": immediate})
             audit.info("authorized instant response")
             return
-        if is_natural(question) and router is not None and body.get("user_id") in administrators:
-            ack({"response_type": "ephemeral", "text": ":phrex-pending: *Request received.* Waiting for the intelligence engine. Please allow time for processing."})
-        else:
-            ack()
+        ack()
         audit.info("authorized command received")
         if body.get("text", "").strip().lower() == "dashboard":
             from executive import dashboard, dashboard_blocks
