@@ -60,7 +60,7 @@ class LocalIntelligence:
                 with response:
                     if response.status_code != 200:
                         raise RuntimeError('Local inference unavailable')
-                    return collect_stream(response.iter_lines(), on_chunk, deadline=deadline)
+                    return collect_stream(response.iter_lines(), on_chunk, deadline=deadline, on_complete=lambda frame: log_completion(frame, self.lightweight))
             if response.status_code != 200:
                 raise RuntimeError('Local inference unavailable')
             payload = response.json()

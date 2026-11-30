@@ -2,7 +2,7 @@
 import json
 from time import monotonic
 
-def collect_stream(lines, on_chunk=None, limit=12000, deadline=None):
+def collect_stream(lines, on_chunk=None, limit=12000, deadline=None, on_complete=None):
     parts = []
     size = 0
     for line in lines:
@@ -32,5 +32,9 @@ def collect_stream(lines, on_chunk=None, limit=12000, deadline=None):
             result = "".join(parts)
             if not result.strip():
                 raise RuntimeError("Empty inference response")
+            if on_complete is not None:
+                on_complete(frame)
+            if frame.get("done_reason") == "length":
+                return result[:11950] + "\n[Response reached the generation limit.]"
             return result
     raise RuntimeError("Incomplete inference stream")
