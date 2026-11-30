@@ -61,9 +61,9 @@ class GroqProvider:
     def answer(self, question, *, user_id, team_id, expected_team, administrators, public_approved=False):
         if public_approved is not True or not expected_team or team_id != expected_team or not user_id or user_id == "*" or user_id not in administrators:
             raise PermissionError("Cloud intelligence not authorized")
-        from adaptive_routing import classify
+        from prompt_screening import screen_public
         canonical = question.strip().lower().rstrip(".!? ") if isinstance(question, str) else ""
-        if not canonical or len(canonical) > 4000 or not classify(canonical)[1] or classify(canonical)[0] != canonical:
+        if not screen_public(question, approved=public_approved):
             raise PermissionError("Public question required")
         self.circuit.acquire()
         try:
