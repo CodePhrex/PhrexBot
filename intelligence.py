@@ -4,6 +4,7 @@ from time import monotonic
 import requests
 from streaming import collect_stream
 from inference_admission import admission
+from inference_telemetry import log_completion
 
 SYSTEM = """You are Phrex, CodePhrex Intelligence. Speak naturally, professionally and concisely.
 For greetings, thanks and casual conversation, respond warmly and directly without requiring evidence.
@@ -54,7 +55,9 @@ class LocalIntelligence:
                     return collect_stream(response.iter_lines(), on_chunk, deadline=deadline)
             if response.status_code != 200:
                 raise RuntimeError('Local inference unavailable')
-            content = response.json().get('message',{}).get('content')
+            payload = response.json()
+            log_completion(payload, self.lightweight)
+            content = payload.get('message',{}).get('content')
             if not isinstance(content,str) or not content.strip():
                 raise RuntimeError('Local inference returned no answer')
             return content[:12000]

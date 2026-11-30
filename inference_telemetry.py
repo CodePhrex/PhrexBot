@@ -20,3 +20,14 @@ def timing_summary(payload):
         if rate <= 100000:
             parts.append(f"{rate:.1f} tokens/s")
     return "; ".join(parts)
+
+
+def log_completion(payload, lightweight):
+    import logging
+    if not isinstance(payload, dict):
+        return
+    total = payload.get("total_duration")
+    duration = f"{total // 1000000}ms" if type(total) is int and 0 <= total <= 10**15 else "unknown"
+    reason = payload.get("done_reason")
+    outcome = "length limit" if reason == "length" else "stop" if reason == "stop" else "unknown"
+    logging.getLogger("phrex.audit").info("Inference timing: %s; total %s; %s; completion %s", "Neural Lite" if lightweight else "Neural Core", duration, timing_summary(payload), outcome)
