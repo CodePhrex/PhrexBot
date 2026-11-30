@@ -25,6 +25,14 @@ def report_symbol(state, command):
             return EMOJI["critical"]
     return indicator(state, command) or ":information_source:"
 
+def project_links(url, command):
+    if command == "status":
+        match = re.fullmatch(r"https://github\.com/CodePhrex/([A-Za-z0-9_.-]+)", url)
+        if not match or match.group(1) in {".", ".."}:
+            return ""
+        return f"\n*Explore:* <{url}/pulls|Pull requests> · <{url}/actions|CI workflows>"
+    return ""
+
 def workflow_links(url, state, command):
     if command != "alerts":
         return ""
@@ -83,7 +91,7 @@ def blocks(text, command='help'):
             symbol = report_symbol(state, command)
             state = describe(state, command)
             label, target = destination(url, command)
-            output.append({"type": "section", "text": {"type": "mrkdwn", "verbatim": True, "text": symbol + " *" + escape_slack(alias.upper()[:100]) + "*\n" + escape_slack(state[:400]) + workflow_links(url, match.group(2), command)}, "accessory": {"type": "button", "text": {"type": "plain_text", "text": label}, "url": target, "action_id": "open_repository_" + str(len(output))}})
+            output.append({"type": "section", "text": {"type": "mrkdwn", "verbatim": True, "text": symbol + " *" + escape_slack(alias.upper()[:100]) + "*\n" + escape_slack(state[:400]) + project_links(url, command) + workflow_links(url, match.group(2), command)}, "accessory": {"type": "button", "text": {"type": "plain_text", "text": label}, "url": target, "action_id": "open_repository_" + str(len(output))}})
             if indicator(match.group(2), command) and len(output) < 45:
                 output.append({"type": "context", "elements": [{"type": "mrkdwn", "text": symbol + " Workflow result"}]})
         else:
