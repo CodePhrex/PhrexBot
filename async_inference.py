@@ -46,7 +46,7 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
         stage_lock = Lock()
         current = ['Processing intelligence']
         delivery_lock = Lock()
-        remaining = 3
+        remaining = 1
         def notify(message):
             nonlocal remaining
             with delivery_lock:
@@ -55,13 +55,13 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
                 remaining -= 1
                 respond(text=message, response_type='ephemeral')
         def heartbeat():
-            for interval in (15, 15, 30, 30):
+            for interval in (15,):
                 if done.wait(interval):
                     return
                 with stage_lock:
                     stage = current[0]
                 try:
-                    notify(f':phrex-pending: *Still processing* | {stage} | Request `{request_id}` | Elapsed: {monotonic()-accepted:.1f}s')
+                    notify(f':phrex-pending: *Still processing* | {stage} | Ref `{request_id[-4:]}` | Elapsed: {monotonic()-accepted:.1f}s')
                 except Exception:
                     audit.warning('natural progress delivery unavailable')
                     return
@@ -72,18 +72,10 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
         try:
             registry.transition(request_id, 'executing')
             pulse.start()
-            try:
-                notify(f":phrex-ai: *Processing intelligence* | Request `{request_id}`\nAnalyzing your request. Queue wait: {started-accepted:.1f}s.")
-            except Exception:
-                audit.warning("natural progress delivery unavailable")
             def progress(stage):
                 checkpoint()
                 with stage_lock:
                     current[0] = stage
-                try:
-                    notify(f':phrex-ai: *{stage}* | Request `{request_id}` | Elapsed: {monotonic()-accepted:.1f}s')
-                except Exception:
-                    audit.warning('natural progress delivery unavailable')
             first_token = False
             def on_chunk(chunk):
                 nonlocal first_token
@@ -117,7 +109,7 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
                 failure_code = 'connection'
                 retryable = True
                 audit.warning("natural intelligence unavailable")
-                answer = "The local intelligence service could not be reached. Check Ollama availability."
+                answer = "The local intelligence service could not be reached. Check Neural Engine availability."
             except Exception:
                 audit.warning("natural intelligence unavailable")
                 answer = "Local intelligence unavailable. Check model and host."

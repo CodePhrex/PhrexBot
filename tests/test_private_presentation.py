@@ -13,3 +13,7 @@ class PresentationTests(unittest.TestCase):
         for answer in ("", "a"*12001):
             with self.assertRaises(ValueError):
                 final_payload(answer, "test", 0)
+
+    def test_short_display_reference(self):
+        payload = final_payload("answer", "ac36185005fd", 1.2)
+        self.assertEqual(payload["blocks"][-1]["elements"][0]["text"], "Ref 05fd | Elapsed: 1.2s")
