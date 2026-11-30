@@ -232,12 +232,15 @@ def main():
     retention_stop = start_retention(audit)
     from log_stream import start_log_stream
     log_stop = start_log_stream(app.client, team)
+    from resource_intelligence import start_resource_monitor
+    resource_stop = start_resource_monitor(app.client, team, audit)
     try:
         SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"]).start()
     except Exception:
         audit.error("Application runtime failed")
         raise
     finally:
+        resource_stop.set()
         log_stop.set()
         retention_stop.set()
         audit.info("Application runtime stopped")
