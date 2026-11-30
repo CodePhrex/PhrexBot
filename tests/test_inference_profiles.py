@@ -12,7 +12,7 @@ class ProfileTests(unittest.TestCase):
 
     @patch('intelligence.admission', return_value=nullcontext('0'))
     def test_profiles(self, admission):
-        for lite, model, ctx, predict in [(True,'llama3.2:latest',2048,96),(False,'primary',4096,256)]:
+        for lite, model, ctx, predict in [(True,'llama3.2:latest',2048,32),(False,'primary',4096,256)]:
             engine = LocalIntelligence(model,self.session,lightweight=lite)
             self.assertEqual(engine.answer('hello',{},**self.identity),'hello')
             options = self.session.post.call_args.kwargs['json']['options']
@@ -37,3 +37,15 @@ class ProfileTests(unittest.TestCase):
                     engine.answer('hello',{},**self.identity)
                     expected = '10m' if lite and admitted == '5m' else admitted
                     self.assertEqual(self.session.post.call_args.kwargs['json']['keep_alive'],expected)
+
+    @patch('intelligence.admission', return_value=nullcontext('5m'))
+    def test_general_budget_and_truncation(self, admission):
+        engine = LocalIntelligence('llama3.2:latest',self.session,lightweight=True)
+        self.session.post.return_value.json.return_value = {'message': {'content': 'partial'}, 'done_reason': 'length'}
+        result = engine.answer('what is quantum computing',{},**self.identity)
+        self.assertIn('generation limit',result)
+        request = self.session.post.call_args.kwargs['json']
+        self.assertEqual(request['options']['num_predict'],128)
+        from intelligence import SYSTEM, LITE_SYSTEM
+        self.assertEqual(request['messages'][0]['content'],LITE_SYSTEM)
+        self.assertLess(len(LITE_SYSTEM),len(SYSTEM))
