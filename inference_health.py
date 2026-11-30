@@ -9,6 +9,7 @@ import tempfile
 from runtime_paths import data_root
 import time
 import requests
+from inference_telemetry import timing_summary
 
 _LOCK = threading.Lock()
 _OBSERVATION = None
@@ -91,10 +92,11 @@ def probe(*, user, team, expected_team, administrators, model):
         with requests.post("http://127.0.0.1:11434/api/chat", json={"model": model, "stream": False, "messages": [{"role": "user", "content": "Reply with the word ready."}], "options": {"num_predict": 16}}, timeout=(3, 90), allow_redirects=False) as response:
             if response.status_code != 200:
                 return record(model, "unavailable")
-            content = response.json()["message"]["content"]
+            payload = response.json()
+            content = payload["message"]["content"]
             if not isinstance(content, str) or not content.strip():
                 return record(model, "no answer")
-            return record(model, f"response generated; duration {int((time.monotonic()-start)*1000)}ms")
+            return record(model, f"response generated; duration {int((time.monotonic()-start)*1000)}ms") + "; " + timing_summary(payload)
     except (requests.RequestException, ValueError, KeyError, TypeError):
         return record(model, "unavailable")
     finally:
