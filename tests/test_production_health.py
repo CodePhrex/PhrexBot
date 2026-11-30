@@ -3,6 +3,11 @@ from unittest.mock import patch
 from production_health import health_report
 
 class ProductionHealthTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch.dict("os.environ", {"GITHUB_TOKEN": ""})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_denied(self):
         for user, team in [("member", "T"), ("admin", "other"), ("*", "T")]:
             with self.assertRaises(PermissionError):
@@ -45,3 +50,16 @@ class ProductionHealthTests(unittest.TestCase):
                 self.assertIn("AI model availability: " + expected, lines)
                 self.assertIn("AI inference: not tested", lines)
                 self.assertEqual(any("duration:" in line for line in lines), state != "disabled")
+
+    @patch("production_health.requests.get")
+    def test_github_health(self, get):
+        from production_health import github_health_lines
+        self.assertEqual(github_health_lines(), ["GitHub connectivity: not configured"])
+        get.assert_not_called()
+        with patch.dict("os.environ", {"GITHUB_TOKEN": "secret"}):
+            get.return_value.status_code = 200
+            get.return_value.json.return_value = {"resources": {"core": {"remaining": 49, "limit": 50}}}
+            self.assertIn("GitHub core quota: 49/50", github_health_lines())
+            self.assertFalse(get.call_args.kwargs["allow_redirects"])
+            get.return_value.status_code = 403
+            self.assertEqual(github_health_lines(), ["GitHub connectivity: HTTP 403"])
