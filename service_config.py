@@ -1,7 +1,7 @@
 """Service configuration validation; no installation or credential migration."""
 from pathlib import Path
 
-REQUIRED = ('SLACK_BOT_TOKEN', 'SLACK_APP_TOKEN', 'GITHUB_TOKEN')
+REQUIRED = ('SLACK_BOT_TOKEN', 'SLACK_APP_TOKEN', 'GITHUB_TOKEN', 'SLACK_TEAM_ID', 'SLACK_ALLOWED_USERS', 'PHREX_REPOS')
 
 def validate_service_config(data_root, config_path, env):
     root = Path(data_root)
