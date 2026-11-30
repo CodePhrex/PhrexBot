@@ -24,6 +24,7 @@ def timing_summary(payload):
 
 def log_completion(payload, lightweight):
     import logging
+    import sqlite3
     if not isinstance(payload, dict):
         return
     total = payload.get("total_duration")
@@ -31,3 +32,10 @@ def log_completion(payload, lightweight):
     reason = payload.get("done_reason")
     outcome = "length limit" if reason == "length" else "stop" if reason == "stop" else "unknown"
     logging.getLogger("phrex.audit").info("Inference timing: %s; total %s; %s; completion %s", "Neural Lite" if lightweight else "Neural Core", duration, timing_summary(payload), outcome)
+
+    try:
+        from timing_history import TimingHistory
+        from runtime_paths import data_root
+        TimingHistory(data_root() / "inference-timing.db").record(payload, lightweight)
+    except (OSError, ValueError, KeyError, sqlite3.Error):
+        pass  # Diagnostic persistence must not mask inference.
