@@ -71,7 +71,10 @@ def single_provider(provider):
             quota = CloudQuota(data_root() / "cloud-quota.db", requests_limit, token_limit)
         except (KeyError, ValueError):
             return "Groq quota storage configuration invalid", None
-        return "Groq configured; live readiness unverified", GroqProvider(key, quota=quota)
+        from model_quota import ModelQuota
+        return "Groq configured; live readiness unverified", GroqProvider(
+            key, quota=quota, model_quota=ModelQuota(data_root() / "groq-model-quota.db"),
+            advanced=os.getenv("PHREX_GROQ_ADVANCED_ENABLED") == "true")
     if provider in PROVIDERS:
         return additional_provider(provider)
     if provider == "ollama":
