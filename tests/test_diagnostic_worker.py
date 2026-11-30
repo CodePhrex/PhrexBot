@@ -6,7 +6,7 @@ class DiagnosticWorkerTests(unittest.TestCase):
     def setUp(self):
         self.identity = dict(user="U", team="T", expected_team="T", administrators={"U","V"}, model="local")
         self.respond = Mock()
-        for name, value in (("_active", None), ("_results", {})):
+        for name, value in (("_active", None), ("_started", None), ("_results", {})):
             p = patch.object(worker, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -34,3 +34,11 @@ class DiagnosticWorkerTests(unittest.TestCase):
         self.call(user="X")
         self.assertIn("Administrator access required", self.respond.call_args.kwargs["text"])
         thread.assert_called_once()
+
+    @patch("diagnostic_worker.Thread")
+    def test_running_elapsed_and_no_inline_delivery(self, thread):
+        self.call()
+        self.respond.assert_not_called()
+        self.call("health inference result")
+        self.assertIn("Elapsed", self.respond.call_args.kwargs["text"])
+        self.assertIn("completion not yet confirmed", self.respond.call_args.kwargs["text"])
