@@ -110,6 +110,12 @@ def public_answer(cloud, local, question, **identity):
             return measure("Neural Cloud", lambda: measure(name, call) if name else call())
         except (requests.RequestException, RuntimeError):
             fallback()
+    from intelligence import LocalIntelligence
+    if (os.getenv("PHREX_NEURAL_LITE_ENABLED") == "true"
+            and classify(question)[1] and len(question) <= 512
+            and isinstance(local, LocalIntelligence)):
+        return measure("Neural Core", lambda: LocalIntelligence(
+            "llama3.2:latest", lightweight=True).answer(question, {}, **identity))
     return measure("Neural Core", lambda: local_public_answer(local, question, **identity))
 
 
