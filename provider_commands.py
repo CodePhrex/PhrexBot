@@ -45,14 +45,23 @@ from datetime import datetime, timezone
 def provider_report(question, *, user, team, expected_team, administrators, cloud=None):
     if not expected_team or team != expected_team or not user or user == "*" or user not in administrators:
         return "Administrator access required."
-    command = question.strip().lower()
+    command = " ".join(question.lower().split())
     if command == "providers benchmark":
+        if cloud is None:
+            return "PHREX | Provider benchmark\nNo eligible runtime cloud providers; cloud disabled or unavailable."
         return benchmark(cloud, dict(user_id=user, team_id=team, expected_team=expected_team, administrators=administrators))
-    lines = ["PHREX | Intelligence Center"]
+    lines = [{"providers": "PHREX | Intelligence Center", "providers health": "PHREX | Provider health", "providers quota": "PHREX | Provider quotas", "providers metrics": "PHREX | Historical performance"}.get(command, "PHREX | Intelligence Center")]
     if command in ("providers", "providers health", "providers quota"):
-        status, configured = cloud_configuration()
+        from os import getenv
+        status = "disabled" if getenv("PHREX_CLOUD_ENABLED") != "true" else ("configured; live readiness unverified" if cloud is not None else "enabled; no active runtime provider")
+        configured = cloud
         lines.append("Configuration: " + status)
+        if command == "providers":
+            lines.append("Supported cloud providers: Groq, Gemini, Cerebras, OpenRouter")
+            lines.append("Neural Core: local inference; use /phrex health inference")
         if command == "providers quota":
+            if configured is None:
+                lines.append("No active runtime cloud quotas.")
             engines = configured.engines if isinstance(configured, ProviderChain) else [(type(configured).__name__.removesuffix("Provider"), configured)]
             for name, engine in engines:
                 quota = getattr(engine, "quota", None)
@@ -76,6 +85,8 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
                 lines.append("Token observations unavailable.")
         else:
             lines.append("Live readiness not tested by this command.")
+            if command == "providers health" and cloud is None:
+                lines.append("No active runtime cloud circuits.")
             if isinstance(cloud, ProviderChain):
                 lines.append("Runtime order: " + ", ".join(name for name, _ in cloud.engines))
             engines = cloud.engines if isinstance(cloud, ProviderChain) else [(type(cloud).__name__.removesuffix("Provider"), cloud)]
@@ -97,4 +108,4 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
         except (sqlite3.Error, OSError, ValueError, KeyError):
             lines.append("Historical metrics unavailable.")
         return "\n".join(lines)
-    return "Available: providers | providers health | providers quota | providers metrics. providers benchmark."
+    return "Available: providers | providers health | providers quota | providers metrics | providers benchmark."
