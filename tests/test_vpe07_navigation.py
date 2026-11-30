@@ -1,5 +1,5 @@
 import unittest
-from renderer import blocks, workflow_links
+from renderer import blocks, project_links
 
 class ProjectNavigationTests(unittest.TestCase):
     def test_status_links(self):
@@ -10,5 +10,5 @@ class ProjectNavigationTests(unittest.TestCase):
 
     def test_scope(self):
         for url in ("https://github.com/Other/Demo", "https://evil.example/Demo", "https://github.com/CodePhrex/.."):
-            self.assertEqual(workflow_links(url, "", "status"), "")
-        self.assertEqual(workflow_links("https://github.com/CodePhrex/Demo", "", "help"), "")
+            self.assertEqual(project_links(url, "status"), "")
+        self.assertEqual(project_links("https://github.com/CodePhrex/Demo", "help"), "")
