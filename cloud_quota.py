@@ -16,6 +16,8 @@ class CloudQuota:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute("CREATE TABLE IF NOT EXISTS quota(day TEXT PRIMARY KEY, requests INTEGER NOT NULL, tokens INTEGER NOT NULL)")
                 row = db.execute("SELECT requests,tokens FROM quota WHERE day=?", (day,)).fetchone() or (0,0)
+                if any(type(v) is not int or v < 0 for v in row):
+                    raise RuntimeError("Cloud quota unavailable")
                 if row[0] >= self.requests or row[1] + 512 > self.tokens:
                     raise RuntimeError("Cloud quota exhausted")
                 db.execute("INSERT INTO quota VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET requests=excluded.requests,tokens=excluded.tokens", (day,row[0]+1,row[1]+512))

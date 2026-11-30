@@ -10,6 +10,8 @@ class GeminiProvider:
         self.model = model
         self.quota = quota
         self.session = session or requests.Session()
+        if session is None:
+            self.session.trust_env = False
         self.circuit = ProviderCircuit()
 
     def answer(self, question, *, user_id, team_id, expected_team, administrators, public_approved=False):

@@ -26,9 +26,9 @@ class ProviderCircuit:
         elif status == 429:
             try:
                 delay = max(60, int(retry_after))
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, OverflowError):
                 delay = 60
-            self.until = self.clock() + delay
+            self.until = self.clock() + min(delay, 86400)
         else:
             self.until = self.clock() + 30
 
@@ -39,6 +39,8 @@ class GroqProvider:
             raise ValueError("Groq credential required")
         self._key = api_key
         self.session = session or requests.Session()
+        if session is None:
+            self.session.trust_env = False
         self.circuit = ProviderCircuit()
         self.quota = quota
 
