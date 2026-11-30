@@ -21,7 +21,7 @@ class OrpheusTransport:
             self.reserve(model,phrase)
             with self.session.post("https://api.groq.com/openai/v1/audio/speech",
                 headers={"Authorization":"Bearer "+self.key},
-                json={"model":model,"input":phrase,"voice":"troy","response_format":"wav"},
+                json={"model":model,"input":phrase,"voice":"autumn","response_format":"wav"},
                 timeout=(5,30),allow_redirects=False,stream=True) as response:
                 if response.status_code!=200:
                     raise RuntimeError("Synthesis unavailable")
