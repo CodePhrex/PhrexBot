@@ -74,6 +74,12 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
             lines.append("Live readiness not tested by this command.")
             if isinstance(cloud, ProviderChain):
                 lines.append("Runtime order: " + ", ".join(name for name, _ in cloud.engines))
+            engines = cloud.engines if isinstance(cloud, ProviderChain) else [(type(cloud).__name__.removesuffix("Provider"), cloud)]
+            for name, engine in engines:
+                circuit = getattr(engine, "circuit", None)
+                if circuit is not None:
+                    lines.append(name + ": " + circuit.status())
+
         return "\n".join(lines)
     if command == "providers metrics":
         try:

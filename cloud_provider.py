@@ -13,6 +13,16 @@ class ProviderCircuit:
         self.lock = Lock()
         self.until = 0
 
+    def status(self):
+        until = self.until
+        if until == float("inf"):
+            return "suspended"
+        if self.lock.locked():
+            return "busy"
+        if self.clock() < until:
+            return "cooling down"
+        return "eligible; live readiness unverified"
+
     def acquire(self):
         if not self.lock.acquire(blocking=False):
             raise RuntimeError("Cloud provider busy")
