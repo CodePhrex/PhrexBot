@@ -36,6 +36,19 @@ def cloud_configuration():
     if os.getenv("PHREX_CLOUD_ENABLED") != "true":
         return "disabled", None
     provider = os.getenv("PHREX_CLOUD_PROVIDER", "ollama").strip().lower()
+    if provider == "auto":
+        order = os.getenv("PHREX_CLOUD_ORDER", "").split(",")
+        order = [x.strip().lower() for x in order]
+        if not order or len(order) != len(set(order)) or any(x not in ("groq", *PROVIDERS) for x in order):
+            return "invalid explicit provider order", None
+        engines = [(name, single_provider(name)[1]) for name in order]
+        engines = [(name, engine) for name, engine in engines if engine is not None]
+        return ("auto configured; live readiness unverified", ProviderChain(engines)) if engines else ("no authorized cloud providers", None)
+    return single_provider(provider)
+
+def single_provider(provider):
+    if os.getenv("PHREX_CLOUD_ENABLED") != "true":
+        return "disabled", None
     if provider == "groq":
         key = os.getenv("PHREX_GROQ_API_KEY", "").strip()
         if not key:
@@ -64,6 +77,22 @@ def cloud_configuration():
             return "configured; live readiness unverified", CloudIntelligence(model, enabled=True)
         return "invalid or missing model", None
     return "unsupported provider", None
+
+
+class ProviderChain:
+    def __init__(self, engines):
+        self.engines = tuple(engines)
+
+    def answer(self, question, **identity):
+        if identity.get("public_approved") is not True or not classify(question)[1]:
+            raise PermissionError("Public question required")
+        for name, engine in self.engines:
+            label = "Groq" if name == "groq" else PROVIDERS[name][0]
+            try:
+                return measure(label, lambda: engine.answer(question, **identity))
+            except (requests.RequestException, RuntimeError):
+                continue
+        raise RuntimeError("Authorized cloud providers unavailable")
 
 
 def configured_cloud():
