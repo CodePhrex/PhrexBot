@@ -14,7 +14,7 @@ class GroqTests(unittest.TestCase):
     def test_public(self):
         self.assertEqual(self.provider.answer("What is gravity?", **self.identity), "answer")
         kwargs = self.session.post.call_args.kwargs
-        self.assertEqual(kwargs["json"]["messages"], [{"role": "user", "content": "what is gravity"}])
+        self.assertEqual(kwargs["json"]["messages"], [{"role": "system", "content": __import__("cloud_provider").PUBLIC_SYSTEM}, {"role": "user", "content": "what is gravity"}])
         self.assertFalse(kwargs["allow_redirects"])
 
     def test_private(self):
