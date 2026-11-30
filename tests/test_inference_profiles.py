@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import Mock, patch
 from contextlib import nullcontext
 from intelligence import LocalIntelligence
@@ -28,3 +28,12 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             engine.answer('hello',{},**dict(self.identity,user_id='other'))
         self.session.post.assert_not_called()
+
+    def test_residency_preserves_pressure_policy(self):
+        for lite, model in [(True,'llama3.2:latest'),(False,'primary')]:
+            engine = LocalIntelligence(model,self.session,lightweight=lite)
+            for admitted in ('5m','30s',0):
+                with patch('intelligence.admission',return_value=nullcontext(admitted)):
+                    engine.answer('hello',{},**self.identity)
+                    expected = '10m' if lite and admitted == '5m' else admitted
+                    self.assertEqual(self.session.post.call_args.kwargs['json']['keep_alive'],expected)

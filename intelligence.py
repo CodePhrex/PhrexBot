@@ -38,6 +38,8 @@ class LocalIntelligence:
         if len(context)>24000:
             raise ValueError('Evidence exceeds context limit')
         with admission() as residency:
+            if self.lightweight and residency == "5m":
+                residency = "10m"
             deadline = monotonic() + 180
             response = self.session.post('http://127.0.0.1:11434/api/chat',
                 json={'model':self.model,'keep_alive':residency,'stream':on_chunk is not None,'messages':[
