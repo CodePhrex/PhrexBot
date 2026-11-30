@@ -1,6 +1,6 @@
 """Bounded asynchronous inference with private execution feedback."""
 from concurrent.futures import ThreadPoolExecutor
-from threading import BoundedSemaphore, Event, Thread, Lock
+from threading import BoundedSemaphore, Event, Lock
 from time import monotonic
 from uuid import uuid4
 import requests
@@ -43,39 +43,26 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
     def work():
         started = monotonic()
         done = Event()
-        stage_lock = Lock()
-        current = ['Processing intelligence']
         delivery_lock = Lock()
         remaining = 1
-        def notify(message):
+        def notify(stage):
             nonlocal remaining
             with delivery_lock:
                 if done.is_set() or remaining <= 0:
                     return
                 remaining -= 1
-                respond(text=message, response_type='ephemeral')
-        def heartbeat():
-            for interval in (15,):
-                if done.wait(interval):
-                    return
-                with stage_lock:
-                    stage = current[0]
                 try:
-                    notify(f':phrex-pending: *Still processing* | {stage} | Ref `{request_id[-4:]}` | Elapsed: {monotonic()-accepted:.1f}s')
+                    respond(text=f':phrex-pending: *Processing* | {stage} | Ref `{request_id[-4:]}`', response_type='ephemeral')
                 except Exception:
                     audit.warning('natural progress delivery unavailable')
-                    return
-        pulse = Thread(target=heartbeat, daemon=True, name='phrex-heartbeat')
         outcome = 'failed'
         retryable = False
         failure_code = 'internal'
         try:
             registry.transition(request_id, 'executing')
-            pulse.start()
             def progress(stage):
                 checkpoint()
-                with stage_lock:
-                    current[0] = stage
+                notify(stage)
             first_token = False
             def on_chunk(chunk):
                 nonlocal first_token

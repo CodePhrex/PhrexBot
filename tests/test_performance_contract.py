@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import BoundedSemaphore
 from unittest.mock import Mock, patch
@@ -22,7 +22,10 @@ class PerformanceContractTests(unittest.TestCase):
                     pool.shutdown(wait=True)
             ai.return_value.answer.assert_not_called()
             cloud.return_value.answer.assert_not_called()
-            replies.assert_called_once()
+            self.assertEqual(replies.call_count, 2)
+            progress = replies.call_args_list[0].kwargs
+            self.assertEqual(progress['response_type'], 'ephemeral')
+            self.assertIn('Retrieving GitHub intelligence', progress['text'])
             payload = replies.call_args.kwargs
             self.assertEqual(payload['response_type'],'ephemeral')
             self.assertIn('beta: Data unavailable',payload['text'])
