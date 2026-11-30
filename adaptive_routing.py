@@ -110,7 +110,24 @@ def public_answer(cloud, local, question, **identity):
             return measure("Neural Cloud", lambda: measure(name, call) if name else call())
         except (requests.RequestException, RuntimeError):
             fallback()
-    return measure("Neural Core", lambda: local.answer(question, {}, **identity))
+    return measure("Neural Core", lambda: local_public_answer(local, question, **identity))
+
+
+def local_public_answer(local, question, **identity):
+    from inference_admission import ResourceBusy
+    from intelligence import LocalIntelligence
+    try:
+        return local.answer(question, {}, **identity)
+    except ResourceBusy:
+        raise
+    except RuntimeError as exc:
+        if (os.getenv("PHREX_LOCAL_FALLBACK_ENABLED") != "true"
+                or not classify(question)[1]
+                or not isinstance(local, LocalIntelligence)
+                or local.model == "llama3.2:latest"
+                or str(exc) not in ("Local inference unavailable", "Local inference returned no answer")):
+            raise
+        return LocalIntelligence("llama3.2:latest").answer(question, {}, **identity)
 
 
 # Closed vocabulary: never forward arbitrary free text based on a keyword guess.
