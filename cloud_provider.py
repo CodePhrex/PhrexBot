@@ -57,7 +57,10 @@ class GroqProvider:
                 if response.status_code != 200:
                     self.circuit.failure(response.status_code, response.headers.get("Retry-After"))
                     raise RuntimeError("Groq unavailable: HTTP " + str(response.status_code))
-                content = response.json()["choices"][0]["message"]["content"]
+                payload = response.json()
+                from token_usage import record
+                record("Groq", payload)
+                content = payload["choices"][0]["message"]["content"]
                 if not isinstance(content, str) or not content.strip():
                     self.circuit.failure()
                     raise RuntimeError("Groq returned no answer")

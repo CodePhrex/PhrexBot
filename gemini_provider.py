@@ -26,7 +26,10 @@ class GeminiProvider:
                 if response.status_code != 200:
                     self.circuit.failure(response.status_code, response.headers.get("Retry-After"))
                     raise RuntimeError("Gemini unavailable: HTTP " + str(response.status_code))
-                parts = response.json()["candidates"][0]["content"]["parts"]
+                payload = response.json()
+                from token_usage import record
+                record("Gemini", payload)
+                parts = payload["candidates"][0]["content"]["parts"]
                 content = "".join(p["text"] for p in parts if not p.get("thought") and isinstance(p.get("text"), str))
                 if not content.strip():
                     self.circuit.failure()
