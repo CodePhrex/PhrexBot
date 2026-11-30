@@ -12,7 +12,24 @@ def cloud_configuration():
     provider = os.getenv("PHREX_CLOUD_PROVIDER", "ollama").strip().lower()
     if provider == "groq":
         key = os.getenv("PHREX_GROQ_API_KEY", "").strip()
-        return ("Groq configured; live readiness unverified", GroqProvider(key)) if key else ("Groq credential missing", None)
+        if not key:
+            return "Groq credential missing", None
+        if os.getenv("PHREX_GROQ_FREE_TIER_CONFIRMED") != "true":
+            return "Groq free-tier confirmation required", None
+        try:
+            requests_limit = int(os.getenv("PHREX_GROQ_DAILY_REQUESTS", "0"))
+            token_limit = int(os.getenv("PHREX_GROQ_DAILY_RESERVED_TOKENS", "0"))
+            if not 1 <= requests_limit <= 10000 or not 512 <= token_limit <= 5120000:
+                raise ValueError()
+        except ValueError:
+            return "Groq quota configuration invalid", None
+        from cloud_quota import CloudQuota
+        from runtime_paths import data_root
+        try:
+            quota = CloudQuota(data_root() / "cloud-quota.db", requests_limit, token_limit)
+        except (KeyError, ValueError):
+            return "Groq quota storage configuration invalid", None
+        return "Groq configured; live readiness unverified", GroqProvider(key, quota=quota)
     if provider == "ollama":
         model = os.getenv("PHREX_CLOUD_MODEL", "").strip()
         if model.lower().endswith(":cloud"):

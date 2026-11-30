@@ -29,10 +29,12 @@ class RoutingTests(unittest.TestCase):
             self.assertFalse(classify(q)[1])
         self.assertEqual(classify("-l hello"), ("hello", False))
 
-    @patch.dict("os.environ", {"PHREX_CLOUD_ENABLED": "true", "PHREX_CLOUD_PROVIDER": "groq", "PHREX_GROQ_API_KEY": "test-key"}, clear=True)
+    @patch.dict("os.environ", {"PHREX_CLOUD_ENABLED": "true", "PHREX_CLOUD_PROVIDER": "groq", "PHREX_GROQ_API_KEY": "test-key", "PHREX_GROQ_FREE_TIER_CONFIRMED": "true", "PHREX_GROQ_DAILY_REQUESTS": "10", "PHREX_GROQ_DAILY_RESERVED_TOKENS": "5120"}, clear=True)
     def test_groq_config(self):
         from cloud_provider import GroqProvider
-        self.assertIsInstance(configured_cloud(), GroqProvider)
+        from pathlib import Path
+        with patch("runtime_paths.data_root", return_value=Path.cwd()):
+            self.assertIsInstance(configured_cloud(), GroqProvider)
 
     @patch.dict("os.environ", {"PHREX_CLOUD_ENABLED": "true", "PHREX_CLOUD_PROVIDER": "groq"}, clear=True)
     def test_missing_key(self):
