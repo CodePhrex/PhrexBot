@@ -69,8 +69,7 @@ class NaturalRouter:
             if not question:
                 raise ValueError('Invalid question')
             if cloud_safe:
-                progress('Waiting for Neural Engine')
-                return public_answer(self.cloud, self.ai, question, user_id=user, team_id=team, expected_team=self.team, administrators=self.admins)
+                return public_answer(self.cloud, self.ai, question, progress=progress, user_id=user, team_id=team, expected_team=self.team, administrators=self.admins)
             evidence={'configured_projects':self.repos,'scope':'Configured repositories only; no complete roadmap or task history.'}
             q=question.lower()
             progress('Searching project knowledge')
