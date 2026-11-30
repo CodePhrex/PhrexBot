@@ -23,9 +23,9 @@ def authorized(body, team, users):
     return bool(team and users and body.get("team_id") == team and body.get("user_id") and ("*" in users or body.get("user_id") in users))
 
 def github(repo, endpoint, token):
-    response = requests.get(f"https://api.github.com/repos/{repo}/{endpoint}", headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}, timeout=8, allow_redirects=False)
-    response.raise_for_status()
-    return response.json()
+    from github_resilience import fetch
+    return fetch(repo, endpoint, token)
+
 
 def task_snapshot(path):
     if not path:
@@ -109,7 +109,7 @@ def report(command, repos, token):
             return f"{alias}: {state} | https://github.com/{repo}"
         except (requests.RequestException, ValueError, KeyError, TypeError):
             return f"{alias}: Data unavailable"
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         lines.extend(pool.map(inspect, selected.items()))
     return "\n".join(lines)
 
