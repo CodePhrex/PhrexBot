@@ -14,3 +14,18 @@ class ProviderCommandsTests(unittest.TestCase):
             self.assertIn("not tested",result)
     def test_wrong_team(self):
         self.assertEqual(provider_report("providers", user="U1", team="T2", expected_team="T1", administrators={"U1"}), "Administrator access required.")
+
+    @patch.dict("os.environ", {"PHREX_CLOUD_ENABLED":"false"})
+    def test_distinct_disabled_reports(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        identity = dict(user="U1", team="T1", expected_team="T1", administrators={"U1"})
+        with TemporaryDirectory() as tmp, patch("provider_commands.data_root", return_value=Path(tmp)), patch("provider_commands.cloud_configuration") as config:
+            reports = [provider_report(cmd, **identity) for cmd in ("providers", "providers   health", "providers quota", "providers metrics", "providers benchmark")]
+            self.assertEqual(len(set(reports)), 5)
+            self.assertIn("Groq", reports[0])
+            self.assertIn("No active runtime cloud circuits", reports[1])
+            self.assertIn("No active runtime cloud quotas", reports[2])
+            self.assertIn("No historical observations", reports[3])
+            self.assertIn("No eligible", reports[4])
+            config.assert_not_called()
