@@ -8,6 +8,23 @@ class NaturalTests(unittest.TestCase):
         self.assertTrue(is_natural('Hello, how are you?'))
         self.assertFalse(is_natural('status droidlab'))
         self.assertTrue(is_natural('status of my projects'))
+    def test_status_without_inference(self):
+        with patch('natural.LocalIntelligence') as ai, patch('natural.configured_cloud') as cloud:
+            report = AdmissionMock(return_value='alpha: Data unavailable\nbeta: Latest workflow: success')
+            repos = {'alpha':'CodePhrex/A','beta':'CodePhrex/B'}
+            r = NaturalRouter('local','T',{'U'},repos,'token',report)
+            r.gate = AdmissionMock()
+            result = r.answer('What is the status of my projects?',{'team_id':'T','user_id':'U'})
+            self.assertIn('beta: Latest workflow: success',result)
+            self.assertIn('alpha: Data unavailable',result)
+            report.assert_called_once_with('digest',repos,'token')
+            ai.return_value.answer.assert_not_called()
+            cloud.return_value.answer.assert_not_called()
+    def test_exact_intent(self):
+        from natural import operational_intent
+        self.assertEqual(operational_intent(' STATUS OF MY PROJECTS? '),'digest')
+        for q in ('-l status of my projects','status of my projects and delete them','status of project alpha'):
+            self.assertIsNone(operational_intent(q))
     def test_denial(self):
         with patch('natural.LocalIntelligence') as ai:
             r=NaturalRouter('local','T',{'U'},{},'token',None)
