@@ -173,6 +173,7 @@ def start_log_stream(client, team):
         return stop
     folder = data_root() / "logs"
     checkpoint = folder / ("slack-" + channel + ".json")
+    last_capacity = None
     def persist(ids):
         if len(ids) > MAX_CONSUMED:
             raise ValueError("Checkpoint capacity reached; forwarding paused")
@@ -185,6 +186,7 @@ def start_log_stream(client, team):
                 and info.get("is_ext_shared") is False and info.get("is_shared") is False
                 and info.get("is_archived") is False and info.get("name") == "phrex-logs")
     def run():
+        nonlocal last_capacity
         while not stop.is_set():
             delay = 10
             try:
@@ -197,8 +199,9 @@ def start_log_stream(client, team):
                     stop.wait(delay)
                     continue
                 capacity = checkpoint_capacity(previous)
-                if capacity != "ok":
+                if capacity != last_capacity and capacity != "ok":
                     logging.getLogger("phrex.log_stream").warning("Log checkpoint capacity: %s", capacity)
+                last_capacity = capacity
                 pending = [key for key in rows if key not in previous]
                 for key in pending[:25]:
                     if stop.is_set():
