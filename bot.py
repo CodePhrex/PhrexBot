@@ -234,8 +234,9 @@ def main():
     log_stop = start_log_stream(app.client, team)
     from resource_intelligence import start_resource_monitor
     resource_stop = start_resource_monitor(app.client, team, audit)
+    from service_shutdown import run_socket
     try:
-        SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"]).start()
+        run_socket(lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"]), (resource_stop, log_stop, retention_stop))
     except Exception:
         audit.error("Application runtime failed")
         raise
