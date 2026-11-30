@@ -4,8 +4,9 @@
   <name>CodePhrex Intelligence Service</name>
   <description>Phrex persistent intelligence engine</description>
   <executable>%BASE%\runtime\Scripts\python.exe</executable>
-  <arguments>"%BASE%\app\runtime_launcher.py"</arguments>
+  <arguments>"%BASE%\app\service_entry.py"</arguments>
   <workingdirectory>%BASE%\app</workingdirectory>
+  <env name="PHREX_DATA_ROOT" value="%ProgramData%\CodePhrex\Phrex"/>
   <startmode>Manual</startmode>
   <stoptimeout>30sec</stoptimeout>
   <logpath>%ProgramData%\CodePhrex\Phrex\logs</logpath>
