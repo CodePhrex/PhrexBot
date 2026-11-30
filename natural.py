@@ -16,6 +16,12 @@ def is_natural(question):
     parts = question.strip().lower().split()
     return bool(parts and (parts[0] not in COMMANDS or len(parts)>2))
 
+def operational_intent(question):
+    normalized = " ".join(question.lower().strip().rstrip(".!?").split())
+    if normalized in {"what is the status of my projects", "status of my projects", "how are my projects doing", "give me a project status update", "project status update", "what is the status of all my projects"}:
+        return "digest"
+    return None
+
 def project_evidence(question, path):
     if not path or not os.path.isfile(path):
         return {'availability':'Local project registry not configured'}
@@ -55,6 +61,10 @@ class NaturalRouter:
         if not self.gate.admit(body.get('trigger_id'),user) or not self.slots.acquire(blocking=False):
             return 'Intelligence busy or rate limited. Retry shortly.'
         try:
+            intent = operational_intent(question)
+            if intent:
+                progress('Retrieving GitHub intelligence')
+                return self.report(intent, self.repos, self.token)
             question, cloud_safe = classify(question)
             if not question:
                 raise ValueError('Invalid question')
