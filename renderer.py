@@ -46,6 +46,25 @@ def workflow_links(url, state, command):
             break
     return "\n*Investigate:* " + " · ".join(links) if links else ""
 
+def status_summary(lines):
+    """Count only recognized status rows, never infer CI or project health."""
+    counts = {"open": 0, "clear": 0, "unknown": 0}
+    for line in lines:
+        match = re.fullmatch(r"([\w.-]+): (.*?) \| (https://github\.com/[\w.-]+/[\w.-]+)", line)
+        if match:
+            state = match.group(2)
+            key = {"Open pull requests present": "open", "No open pull requests": "clear"}.get(state, "unknown")
+            counts[key] += 1
+        elif re.fullmatch(r"[\w.-]+: Data unavailable", line):
+            counts["unknown"] += 1
+    if not sum(counts.values()):
+        return None
+    return {"type": "section", "fields": [
+        {"type": "plain_text", "text": f"Projects reported\n{sum(counts.values())}"},
+        {"type": "plain_text", "text": f"Open PRs present\n{counts['open']}"},
+        {"type": "plain_text", "text": f"No open PRs\n{counts['clear']}"},
+        {"type": "plain_text", "text": f"Other / unavailable\n{counts['unknown']}"}]}
+
 def blocks(text, command='help'):
     heading, classification = template_for(command)
     output = [{"type": "header", "text": {"type": "plain_text", "text": heading}}]
@@ -53,6 +72,10 @@ def blocks(text, command='help'):
     lines = text.splitlines()
     if lines and lines[0] == "CODEPHREX | COMMAND CENTER":
         lines = lines[1:]
+    if command == 'status':
+        summary = status_summary(lines[:20])
+        if summary:
+            output.extend([summary, {"type": "divider"}])
     for line in lines[:20]:
         match = re.fullmatch(r"([\w.-]+): (.*?) \| (https://github\.com/[\w.-]+/[\w.-]+)", line)
         if match:
