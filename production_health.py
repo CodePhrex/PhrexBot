@@ -3,6 +3,7 @@ import os
 import time
 from runtime_health import inventory_health, inventory_path
 from runtime_paths import data_root
+from ollama_readiness import readiness
 
 
 def windows_service_lines():
@@ -16,6 +17,19 @@ def windows_service_lines():
         return [f"Windows service state: {status}", f"Windows service startup: {mode}"]
     except (AttributeError, OSError, psutil.Error):
         return ["Windows service state: unknown", "Windows service startup: unknown"]
+
+
+def ai_engine_lines():
+    start = time.monotonic()
+    result = readiness(os.getenv("PHREX_OLLAMA_MODEL", "").strip())
+    elapsed = max(0, int((time.monotonic() - start) * 1000))
+    state = result.get("state")
+    connectivity = {"disabled": "disabled", "model_listed": "responsive", "model_missing": "responsive", "invalid_response": "invalid response", "unavailable": "unavailable"}.get(state, "unknown")
+    model = {"model_listed": "available", "model_missing": "missing", "disabled": "disabled"}.get(state, "unknown")
+    lines = [f"AI engine connectivity: {connectivity}", f"AI model availability: {model}", "AI inference: not tested"]
+    if state != "disabled":
+        lines.append(f"AI readiness probe duration: {elapsed}ms")
+    return lines
 
 
 def health_report(*, user, team, expected_team, administrators):
@@ -42,6 +56,7 @@ def health_report(*, user, team, expected_team, administrators):
         lines.append("Runtime uptime: unknown")
     lines.extend(windows_service_lines())
     lines.extend(["Slack command delivery: responsive",
-                  "GitHub connectivity: not tested", "AI engine connectivity: not tested",
+                  "GitHub connectivity: not tested",
                   "Recovery configuration: not tested"])
+    lines.extend(ai_engine_lines())
     return "\n".join(lines)
