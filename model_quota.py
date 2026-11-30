@@ -4,6 +4,9 @@ import time
 from contextlib import closing
 from groq_registry import require_model
 
+class ModelQuotaExhausted(RuntimeError):
+    pass
+
 class ModelQuota:
     def __init__(self, path, clock=time.time):
         self.path, self.clock = path, clock
@@ -24,7 +27,7 @@ class ModelQuota:
                 for window, requests, budget in ((60,24,6400),(86400,800,160000)):
                     count, used = db.execute("SELECT COUNT(*),COALESCE(SUM(tokens),0) FROM reservations WHERE model=? AND stamp>?",(model,now-window)).fetchone()
                     if count >= requests or used + tokens > budget:
-                        raise RuntimeError("Model quota exhausted")
+                        raise ModelQuotaExhausted("Model quota exhausted")
                 db.execute("INSERT INTO reservations VALUES(?,?,?)",(model,now,tokens))
                 db.execute("DELETE FROM reservations WHERE stamp<=?",(now-86400,))
         except sqlite3.Error:
