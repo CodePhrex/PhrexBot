@@ -54,7 +54,7 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
                     "Neural Lite: " + ("enabled; readiness unverified" if getenv("PHREX_NEURAL_LITE_ENABLED") == "true" else "disabled"),
                     "Prompt screening: local public-input boundary; external screening inactive",
                     "Voice transcription and synthesis: adapter foundations only; inactive",
-                    "Model quotas: enforced for configured Groq; per-model usage display pending"]
+                    "Model quotas: local rolling reservation estimates; not provider billing data"]
         for subcommand in ("providers health", "providers quota", "providers metrics", "providers timing"):
             sections.append(provider_report(subcommand, **identity))
         return "\n\n".join(sections)
@@ -82,6 +82,21 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
                 lines.append("No active runtime cloud quotas.")
             engines = configured.engines if isinstance(configured, ProviderChain) else [(type(configured).__name__.removesuffix("Provider"), configured)]
             for name, engine in engines:
+                model_quota = getattr(engine, "model_quota", None)
+                if model_quota is not None:
+                    from groq_registry import MODELS
+                    for model, capability in MODELS.items():
+                        if capability != "chat":
+                            continue
+                        try:
+                            snapshot = model_quota.snapshot(model)
+                            if snapshot is None:
+                                lines.append(model + ": no reservation database")
+                                continue
+                            for window, row in snapshot.items():
+                                lines.append(f"{model} rolling {window}: {row['remaining_requests']} requests and {row['remaining_tokens']} reserved-token capacity remaining")
+                        except RuntimeError:
+                            lines.append(model + ": model quota unavailable")
                 quota = getattr(engine, "quota", None)
                 if quota is not None:
                     try:

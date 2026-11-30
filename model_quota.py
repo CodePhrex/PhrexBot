@@ -32,3 +32,27 @@ class ModelQuota:
                 db.execute("DELETE FROM reservations WHERE stamp<=?",(now-86400,))
         except sqlite3.Error:
             raise RuntimeError("Model quota unavailable") from None
+
+    def snapshot(self, model):
+        """Read existing reservations without creating or modifying a database."""
+        from pathlib import Path
+        require_model(model, "chat")
+        now = int(self.clock())
+        path = Path(self.path).resolve()
+        if not path.is_file():
+            return None
+        try:
+            with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=2)) as db:
+                db.execute("BEGIN")
+                latest = db.execute("SELECT MAX(stamp) FROM reservations").fetchone()[0]
+                if latest is not None and latest > now:
+                    raise RuntimeError("Quota clock moved backward")
+                result = {}
+                for label, window, requests, budget in (("minute",60,24,6400),("day",86400,800,160000)):
+                    count, used = db.execute("SELECT COUNT(*),COALESCE(SUM(tokens),0) FROM reservations WHERE model=? AND stamp>?",(model,now-window)).fetchone()
+                    result[label] = dict(requests=count, reserved_tokens=used,
+                                         remaining_requests=max(0,requests-count),
+                                         remaining_tokens=max(0,budget-used))
+                return result
+        except sqlite3.Error:
+            raise RuntimeError("Model quota unavailable") from None
