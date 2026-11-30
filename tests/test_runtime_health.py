@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 import tempfile
 import unittest
-from runtime_health import inventory_health
+from runtime_health import inventory_health, inventory_path
 
 class HealthTests(unittest.TestCase):
     def test_inventory(self):
@@ -17,3 +17,9 @@ class HealthTests(unittest.TestCase):
                 db.execute("INSERT INTO repository_inventory VALUES (?)", ("2026-01-01T00:00:00+00:00",))
             self.assertEqual(inventory_health(path, datetime(2026,1,1,0,15,tzinfo=timezone.utc))["state"], "fresh")
             self.assertEqual(inventory_health(path, datetime(2026,1,1,1,tzinfo=timezone.utc))["state"], "stale")
+
+    def test_service_inventory_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            self.assertEqual(inventory_path({"PHREX_DATA_ROOT": str(root)}), root / "projects.db")
+            self.assertEqual(inventory_path({"PHREX_DATA_ROOT": str(root), "PHREX_PROJECT_DB": str(root / "custom.db")}), root / "custom.db")
