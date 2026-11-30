@@ -3,7 +3,7 @@ from renderer import blocks, escape_slack, report_symbol
 
 class PixFormattingTests(unittest.TestCase):
     def test_rich_heading(self):
-        row = blocks("demo: Open pull requests present | https://github.com/CodePhrex/Demo", "status")[2]
+        row = next(b for b in blocks("demo: Open pull requests present | https://github.com/CodePhrex/Demo", "status") if "accessory" in b)
         self.assertEqual(row["text"]["type"], "mrkdwn")
         self.assertIn("*DEMO*", row["text"]["text"])
         self.assertTrue(row["text"]["verbatim"])
