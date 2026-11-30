@@ -57,7 +57,7 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
                     "Model quotas: enforced for configured Groq; per-model usage display pending"]
         for subcommand in ("providers health", "providers quota", "providers metrics", "providers timing"):
             sections.append(provider_report(subcommand, **identity))
-        return "\\n\\n".join(sections)
+        return "\n\n".join(sections)
     if command == "providers timing":
         from timing_dashboard import timing_report
         try:
