@@ -46,6 +46,18 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
     if not expected_team or team != expected_team or not user or user == "*" or user not in administrators:
         return "Administrator access required."
     command = " ".join(question.lower().split())
+    if command == "providers dashboard":
+        from os import getenv
+        identity = dict(user=user, team=team, expected_team=expected_team,
+                        administrators=administrators, cloud=cloud)
+        sections = ["PHREX | Unified Intelligence Dashboard",
+                    "Neural Lite: " + ("enabled; readiness unverified" if getenv("PHREX_NEURAL_LITE_ENABLED") == "true" else "disabled"),
+                    "Prompt screening: local public-input boundary; external screening inactive",
+                    "Voice transcription and synthesis: adapter foundations only; inactive",
+                    "Model quotas: enforced for configured Groq; per-model usage display pending"]
+        for subcommand in ("providers health", "providers quota", "providers metrics", "providers timing"):
+            sections.append(provider_report(subcommand, **identity))
+        return "\n\n".join(sections)
     if command == "providers timing":
         from timing_dashboard import timing_report
         try:
@@ -114,4 +126,4 @@ def provider_report(question, *, user, team, expected_team, administrators, clou
         except (sqlite3.Error, OSError, ValueError, KeyError):
             lines.append("Historical metrics unavailable.")
         return "\n".join(lines)
-    return "Available: providers | providers health | providers quota | providers metrics | providers timing | providers benchmark."
+    return "Available: providers | providers health | providers quota | providers metrics | providers timing | providers benchmark | providers dashboard."
