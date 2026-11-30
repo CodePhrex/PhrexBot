@@ -5,6 +5,32 @@ import requests
 from adaptive_metrics import measure, fallback
 from neural_engine import CloudIntelligence
 from cloud_provider import GroqProvider
+from gemini_provider import GeminiProvider
+from openrouter_provider import OpenRouterProvider
+from cerebras_provider import CerebrasProvider
+
+PROVIDERS = {"gemini": ("Gemini", GeminiProvider, "gemini-2.5-flash"), "openrouter": ("OpenRouter", OpenRouterProvider, "openai/gpt-oss-20b:free"), "cerebras": ("Cerebras", CerebrasProvider, "gpt-oss-120b")}
+
+def additional_provider(provider):
+    name, factory, model = PROVIDERS[provider]
+    prefix = "PHREX_" + provider.upper() + "_"
+    key = os.getenv(prefix + "API_KEY", "").strip()
+    if not key or os.getenv(prefix + "FREE_TIER_CONFIRMED") != "true":
+        return name + " credential or free-tier confirmation missing", None
+    if os.getenv(prefix + "MODEL") != model:
+        return name + " explicit model confirmation required", None
+    try:
+        requests_limit = int(os.getenv(prefix + "DAILY_REQUESTS", "0"))
+        token_limit = int(os.getenv(prefix + "DAILY_RESERVED_TOKENS", "0"))
+        if not 1 <= requests_limit <= 10000 or not 512 <= token_limit <= 5120000:
+            raise ValueError()
+        from cloud_quota import CloudQuota
+        from runtime_paths import data_root
+        quota = CloudQuota(data_root() / (provider + "-quota.db"), requests_limit, token_limit)
+        return name + " configured; live readiness unverified", factory(key, model, quota)
+    except (KeyError, ValueError):
+        return name + " quota configuration invalid", None
+
 
 def cloud_configuration():
     if os.getenv("PHREX_CLOUD_ENABLED") != "true":
@@ -30,6 +56,8 @@ def cloud_configuration():
         except (KeyError, ValueError):
             return "Groq quota storage configuration invalid", None
         return "Groq configured; live readiness unverified", GroqProvider(key, quota=quota)
+    if provider in PROVIDERS:
+        return additional_provider(provider)
     if provider == "ollama":
         model = os.getenv("PHREX_CLOUD_MODEL", "").strip()
         if model.lower().endswith(":cloud"):
@@ -45,7 +73,9 @@ def configured_cloud():
 def public_answer(cloud, local, question, **identity):
     if cloud is not None:
         try:
-            return measure("Neural Cloud", lambda: cloud.answer(question, public_approved=True, **identity))
+            name = next((label for label, cls in [("Groq", GroqProvider)] + [(v[0], v[1]) for v in PROVIDERS.values()] if isinstance(cloud, cls)), None)
+            call = lambda: cloud.answer(question, public_approved=True, **identity)
+            return measure("Neural Cloud", lambda: measure(name, call) if name else call())
         except (requests.RequestException, RuntimeError):
             fallback()
     return measure("Neural Core", lambda: local.answer(question, {}, **identity))
