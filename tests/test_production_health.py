@@ -72,3 +72,12 @@ class ProductionHealthTests(unittest.TestCase):
         self.assertEqual(health_classification(["Windows service state: stopped"]), "critical")
         self.assertIn("degraded", health_classification(["AI model availability: missing"]))
         self.assertIn("partially verified", health_classification([]))
+
+    def test_recovery_parser(self):
+        from production_health import parse_recovery
+        base = "SERVICE_NAME: PhrexIntelligence\n RESET_PERIOD (in seconds) : 0\n REBOOT_MESSAGE :\n COMMAND_LINE :\n"
+        self.assertEqual(parse_recovery(base), "not configured")
+        self.assertEqual(parse_recovery(base + " FAILURE_ACTIONS : RESTART -- Delay = 30000 milliseconds.\n NONE\n"), "restart configured")
+        self.assertEqual(parse_recovery(base + " FAILURE_ACTIONS : NONE\n"), "no restart configured")
+        self.assertEqual(parse_recovery(base + " FAILURE_ACTIONS : unexpected\n"), "unknown")
+        self.assertEqual(parse_recovery("unrecognized"), "unknown")
