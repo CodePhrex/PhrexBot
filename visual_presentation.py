@@ -71,6 +71,8 @@ def body_sections(body):
     if len(body) > 2900 or any(line.lstrip().startswith(("```", "~~~")) for line in body.splitlines()):
         return plain_sections(body)
     lines = body.split("\n")
+    if not any(re.fullmatch(r"[-*] +(.+)", line) or any("style" in e for e in inline_elements(line)) for line in lines):
+        return plain_sections(body)
     elements = []
     bullets = []
     def flush():
@@ -85,6 +87,6 @@ def body_sections(body):
             flush()
             elements.append({"type": "rich_text_section", "elements": inline_elements(line or "\n")})
     flush()
-    if len(elements) > 40 or sum(len(e.get("elements", [])) for e in elements) > 100:
+    if len(elements) > 40 or sum(len(inline_elements(line)) for line in lines) > 100:
         return plain_sections(body)
     return [{"type": "rich_text", "elements": elements}]
