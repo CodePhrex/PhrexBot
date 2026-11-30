@@ -2,7 +2,7 @@
 from threading import Lock
 from time import monotonic
 import sqlite3
-from historical_metrics import History
+from historical_metrics import History, ENGINES
 from runtime_paths import data_root
 
 def persist(engine, success, elapsed):
@@ -12,7 +12,7 @@ def persist(engine, success, elapsed):
         pass  # Telemetry failure must not mask inference outcomes.
 
 _lock = Lock()
-_stats = {name: [0, 0, 0] for name in ("Neural Cloud", "Neural Core")}
+_stats = {name: [0, 0, 0] for name in ENGINES}
 _fallbacks = 0
 
 def measure(engine, call):
@@ -40,6 +40,8 @@ def lines():
     with _lock:
         result = []
         for name, (count, successes, total) in _stats.items():
+            if name not in ("Neural Cloud", "Neural Core") and not count:
+                continue
             result.append(f"AI {name}: {successes}/{count} completed; mean attempt {total//count}ms" if count else f"AI {name}: not tested")
         result.append(f"AI cloud fallbacks: {_fallbacks}")
         return result
