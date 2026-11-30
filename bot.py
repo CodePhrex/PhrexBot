@@ -7,7 +7,7 @@ import requests
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-HELP = "Phrex | Intelligence on Command\n/phrex status [project]\n/phrex builds [project]\n/phrex progress [project]\n/phrex digest [project]\n/phrex alerts [project]\n/phrex approvals [project]\n/phrex security [project]\n/phrex tasks\n/phrex dashboard (administrator)\n/phrex queue | executing | health\n/phrex health inference (administrator)\n/phrex cancel [ID] | retry [ID]\n/phrex history | metrics | diagnostics | performance [days]\n/phrex providers | providers health | providers quota | providers metrics (administrator)\n/phrex help"
+HELP = "Phrex | Intelligence on Command\n/phrex status [project]\n/phrex builds [project]\n/phrex progress [project]\n/phrex digest [project]\n/phrex alerts [project]\n/phrex approvals [project]\n/phrex security [project]\n/phrex tasks\n/phrex dashboard (administrator)\n/phrex queue | executing | health\n/phrex health inference | health inference result (administrator)\n/phrex cancel [ID] | retry [ID]\n/phrex history | metrics | diagnostics | performance [days]\n/phrex providers | providers health | providers quota | providers metrics (administrator)\n/phrex help"
 PENDING = set()
 
 def parse_repos(raw):
@@ -170,16 +170,11 @@ def main():
             result = provider_report(question, user=body.get("user_id"), team=body.get("team_id"), expected_team=team, administrators=administrators, cloud=getattr(router, "cloud", None))
             respond(text=result, response_type="ephemeral")
             return
-        if question.strip().lower() == "health inference":
+        if question.strip().lower() in ("health inference", "health inference result"):
             ack()
-            from inference_health import probe
-            if body.get("user_id") in administrators:
-                respond(text="PHREX | Local inference diagnostic started. Results may take up to 90 seconds or longer.", response_type="ephemeral")
-            try:
-                result = probe(user=body.get("user_id"), team=body.get("team_id"), expected_team=team, administrators=administrators, model=model)
-            except PermissionError:
-                result = "Administrator access required."
-            respond(text=result, response_type="ephemeral")
+            from diagnostic_worker import handle
+            handle(question.strip().lower(), user=body.get("user_id"), team=body.get("team_id"),
+                   expected_team=team, administrators=administrators, model=model, respond=respond)
             return
         from execution_commands import execution_command
         from async_inference import registry
