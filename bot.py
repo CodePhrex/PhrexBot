@@ -181,7 +181,7 @@ def main():
             if question.strip().lower() == "health" and body.get("user_id") in administrators:
                 from production_health import health_report
                 result = health_report(user=body.get("user_id"), team=body.get("team_id"),
-                    expected_team=team, administrators=administrators) + "\n\n" + result
+                    expected_team=team, administrators=administrators)
             respond(text=result, response_type="ephemeral")
             return
         if is_natural(question) and router is not None and body.get("user_id") in administrators:
