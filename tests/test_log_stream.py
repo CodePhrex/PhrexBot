@@ -444,3 +444,11 @@ class LogStreamTests(unittest.TestCase):
                         thread.call_args.kwargs["target"]()
                     scan.assert_not_called()
                     client.chat_postMessage.assert_not_called()
+
+    def test_capacity_warning_threshold(self):
+        from unittest.mock import patch
+        from log_stream import checkpoint_capacity
+        with patch("log_stream.MAX_CONSUMED", 10):
+            self.assertEqual(checkpoint_capacity(set(range(7))), "ok")
+            self.assertEqual(checkpoint_capacity(set(range(8))), "warning")
+            self.assertEqual(checkpoint_capacity(set(range(10))), "full")
