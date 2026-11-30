@@ -19,6 +19,78 @@ class LogStreamTests(unittest.TestCase):
             (folder / 'runtime.log').write_text(row + '\n' + later + '\n')
             self.assertEqual([r[2] for r in entries(folder)], [row, later])
 
+    def test_identical_events_in_same_file_are_distinct(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from log_stream import entries
+        with TemporaryDirectory() as d:
+            folder = Path(d)
+            row = "2026-11-26 05:30:06,097 INFO Runtime launch requested"
+            (folder / "runtime.log").write_text((row + "\n") * 2)
+            self.assertEqual(len(entries(folder)), 2)
+
+    def test_file_record_identity_survives_rotation(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from log_stream import scan_file_records
+        with TemporaryDirectory() as d:
+            active = Path(d) / "runtime.log"
+            rotated = Path(d) / "runtime.log.1"
+            row = "2026-11-26 05:30:06,097 INFO Runtime launch requested"
+            active.write_bytes(((row + "\n") * 2).encode())
+            original = list(scan_file_records(active))
+            self.assertEqual(len(original), 2)
+            self.assertNotEqual(original[0][:2], original[1][:2])
+            active.rename(rotated)
+            active.write_bytes((row + "\n").encode())
+            self.assertEqual(list(scan_file_records(rotated)), original)
+            self.assertNotEqual(list(scan_file_records(active))[0][:2], original[0][:2])
+
+    def test_snapshot_distinguishes_identical_events_across_rotation(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from log_stream import snapshot_records
+        with TemporaryDirectory() as d:
+            folder = Path(d)
+            active = folder / "runtime.log"
+            row = "2026-11-26 05:30:06,097 INFO Runtime launch requested\n"
+            active.write_text(row)
+            first = snapshot_records(folder)
+            active.rename(folder / "runtime.log.1")
+            active.write_text(row)
+            second = snapshot_records(folder)
+            self.assertEqual(len(second), 2)
+            self.assertTrue(first.keys() <= second.keys())
+
+    def test_snapshot_checkpoint_validation_and_migration(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from log_stream import save_checkpoint, load_snapshot_checkpoint
+        with TemporaryDirectory() as d:
+            path = Path(d) / "checkpoint.json"
+            base = {"team": "T_TEST", "channel": "C_TEST"}
+            save_checkpoint(path, dict(base, cursor=["", "", ""]))
+            self.assertIsNone(load_snapshot_checkpoint(path, "T_TEST", "C_TEST"))
+            save_checkpoint(path, dict(base, version=2, consumed=["a" * 64]))
+            self.assertEqual(load_snapshot_checkpoint(path, "T_TEST", "C_TEST"), {"a" * 64})
+            with self.assertRaises(ValueError):
+                load_snapshot_checkpoint(path, "T_OTHER", "C_TEST")
+            save_checkpoint(path, dict(base, version=2, consumed=["invalid"]))
+            with self.assertRaises(ValueError):
+                load_snapshot_checkpoint(path, "T_TEST", "C_TEST")
+
+    def test_checkpoint_capacity_fails_closed(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        from log_stream import save_checkpoint, load_snapshot_checkpoint
+        with TemporaryDirectory() as d:
+            path = Path(d) / "checkpoint.json"
+            save_checkpoint(path, {"team": "T_TEST", "channel": "C_TEST", "version": 2, "consumed": ["a" * 64, "b" * 64]})
+            with patch("log_stream.MAX_CONSUMED", 1):
+                with self.assertRaises(ValueError):
+                    load_snapshot_checkpoint(path, "T_TEST", "C_TEST")
+
     def test_checkpoint_replacement(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path
@@ -101,7 +173,7 @@ class LogStreamTests(unittest.TestCase):
                 folder.mkdir()
                 checkpoint = folder / "slack-C0CM8QC7601.json"
                 initial = ("", "", "")
-                save_checkpoint(checkpoint, {"team": "T_TEST", "channel": "C0CM8QC7601", "cursor": initial})
+                save_checkpoint(checkpoint, {"team": "T_TEST", "channel": "C0CM8QC7601", "version": 2, "consumed": []})
                 line = "2026-11-26 05:30:06,097 INFO Runtime launch requested"
                 (folder / "runtime.log").write_text(line + "\n")
                 client = Mock()
@@ -115,8 +187,9 @@ class LogStreamTests(unittest.TestCase):
                     start_log_stream(client, "T_TEST")
                     thread.call_args.kwargs["target"]()
                 client.chat_postMessage.assert_called_once()
-                expected = initial if status == 429 else (line[:23], "runtime.log", line)
-                self.assertEqual(tuple(json.loads(checkpoint.read_text())["cursor"]), expected)
+                from log_stream import snapshot_records
+                expected = set() if status == 429 else set(snapshot_records(folder))
+                self.assertEqual(set(json.loads(checkpoint.read_text())["consumed"]), expected)
 
     def test_checkpoint_destination_binding(self):
         from tempfile import TemporaryDirectory
@@ -152,14 +225,14 @@ class LogStreamTests(unittest.TestCase):
         from unittest.mock import Mock, patch
         from tempfile import TemporaryDirectory
         from pathlib import Path
-        from log_stream import start_log_stream, save_checkpoint, load_bound_checkpoint
+        from log_stream import start_log_stream, save_checkpoint, load_snapshot_checkpoint
         with TemporaryDirectory() as d:
             root = Path(d)
             folder = root / "logs"
             folder.mkdir()
             checkpoint = folder / "slack-C0CM8QC7601.json"
             initial = ("", "", "")
-            save_checkpoint(checkpoint, {"team": "T_TEST", "channel": "C0CM8QC7601", "cursor": initial})
+            save_checkpoint(checkpoint, {"team": "T_TEST", "channel": "C0CM8QC7601", "version": 2, "consumed": []})
             (folder / "runtime.log").write_text("2026-11-26 05:30:06,097 INFO Runtime launch requested\n")
             client = Mock()
             client.auth_test.return_value = {"team_id": "T_TEST"}
@@ -169,7 +242,7 @@ class LogStreamTests(unittest.TestCase):
                 start_log_stream(client, "T_TEST")
                 thread.call_args.kwargs["target"]()
             client.chat_postMessage.assert_not_called()
-            self.assertEqual(load_bound_checkpoint(checkpoint, "T_TEST", "C0CM8QC7601"), initial)
+            self.assertEqual(load_snapshot_checkpoint(checkpoint, "T_TEST", "C0CM8QC7601"), set())
 
     def test_workspace_mismatch_never_posts_or_initializes(self):
         from unittest.mock import Mock, patch
@@ -245,7 +318,7 @@ class LogStreamTests(unittest.TestCase):
         from unittest.mock import Mock, patch
         from tempfile import TemporaryDirectory
         from pathlib import Path
-        from log_stream import start_log_stream, load_bound_checkpoint
+        from log_stream import start_log_stream, load_snapshot_checkpoint, snapshot_records
         with TemporaryDirectory() as d:
             root = Path(d)
             folder = root / "logs"
@@ -262,7 +335,7 @@ class LogStreamTests(unittest.TestCase):
                 start_log_stream(client, "T_TEST")
                 thread.call_args.kwargs["target"]()
             client.chat_postMessage.assert_not_called()
-            self.assertEqual(load_bound_checkpoint(folder / "slack-C0CM8QC7601.json", "T_TEST", "C0CM8QC7601"), (line[:23], "runtime.log", line))
+            self.assertEqual(load_snapshot_checkpoint(folder / "slack-C0CM8QC7601.json", "T_TEST", "C0CM8QC7601"), set(snapshot_records(folder)))
 
     def test_cursor_identity_survives_rename_rotation(self):
         from tempfile import TemporaryDirectory
