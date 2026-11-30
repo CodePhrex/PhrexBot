@@ -32,7 +32,7 @@ def formatted_sections(value):
     def flush():
         body = "\n".join(pending)
         if body.strip():
-            blocks.extend(plain_sections(body))
+            blocks.extend(body_sections(body))
         pending.clear()
     for line in value.split("\n"):
         if line.lstrip().startswith((" ```".strip(), "~~~")):
@@ -48,3 +48,43 @@ def formatted_sections(value):
             return fallback
     flush()
     return blocks if len(blocks) <= 40 else fallback
+
+def inline_elements(line):
+    """Small non-nesting Markdown subset; only literal text elements."""
+    import re
+    pattern = re.compile(r"(?<!\\)(\*\*([^*\n]+)\*\*|`([^`\n]+)`)")
+    elements = []
+    end = 0
+    for match in pattern.finditer(line):
+        if match.start() > end:
+            elements.append({"type": "text", "text": line[end:match.start()]})
+        elements.append({"type": "text", "text": match.group(2) or match.group(3),
+                         "style": {"bold" if match.group(2) else "code": True}})
+        end = match.end()
+    if end < len(line):
+        elements.append({"type": "text", "text": line[end:]})
+    return elements
+
+def body_sections(body):
+    """Format short, unfenced paragraphs and simple bullet lists."""
+    import re
+    if len(body) > 2900 or any(line.lstrip().startswith(("```", "~~~")) for line in body.splitlines()):
+        return plain_sections(body)
+    lines = body.split("\n")
+    elements = []
+    bullets = []
+    def flush():
+        if bullets:
+            elements.append({"type": "rich_text_list", "style": "bullet", "elements": list(bullets)})
+            bullets.clear()
+    for line in lines:
+        match = re.fullmatch(r"[-*] +(.+)", line)
+        if match:
+            bullets.append({"type": "rich_text_section", "elements": inline_elements(match.group(1))})
+        else:
+            flush()
+            elements.append({"type": "rich_text_section", "elements": inline_elements(line or "\n")})
+    flush()
+    if len(elements) > 40 or sum(len(e.get("elements", [])) for e in elements) > 100:
+        return plain_sections(body)
+    return [{"type": "rich_text", "elements": elements}]
