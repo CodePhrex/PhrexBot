@@ -1,5 +1,6 @@
 """Cloud-first for explicitly public input; operational evidence stays local."""
 import os
+import re
 import requests
 from neural_engine import CloudIntelligence
 
@@ -16,3 +17,20 @@ def public_answer(cloud, local, question, **identity):
         except (requests.RequestException, RuntimeError):
             pass
     return local.answer(question, {}, **identity)
+
+
+# Closed vocabulary: never forward arbitrary free text based on a keyword guess.
+PUBLIC_TOPICS = frozenset(("quantum computing", "photosynthesis", "gravity", "machine learning", "artificial intelligence", "the solar system", "relativity", "python programming", "blockchain", "calculus", "neural networks", "cloud computing"))
+
+def classify(question):
+    question = question.strip()
+    mode = "auto"
+    if question.startswith(("-l ", "-c ")):
+        mode, question = question[1], question[3:].strip()
+    if question.startswith("public: "):
+        question = question[8:].strip()
+    normalized = question.lower().rstrip(".!? ")
+    greeting = normalized in {"hello", "hi", "hey", "thanks", "thank you", "how are you", "hello, how are you"}
+    match = re.fullmatch(r"(?:explain|what is|what are|define|tell me about) (.+)", normalized)
+    safe = greeting or bool(match and match.group(1) in PUBLIC_TOPICS)
+    return question, mode != "l" and safe

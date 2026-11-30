@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import Mock, patch
-from adaptive_routing import public_answer, configured_cloud
+from adaptive_routing import public_answer, configured_cloud, classify
 
 class RoutingTests(unittest.TestCase):
     def test_cloud_first(self):
@@ -21,3 +21,10 @@ class RoutingTests(unittest.TestCase):
     @patch.dict("os.environ", {}, clear=True)
     def test_disabled(self):
         self.assertIsNone(configured_cloud())
+
+    def test_classification(self):
+        for q in ("Explain quantum computing", "-c What is gravity?", "hello"):
+            self.assertTrue(classify(q)[1])
+        for q in ("-l Explain quantum computing", "-c Explain my private project", "Explain gravity password=secret", "public: my token", "What is Droid Lab?"):
+            self.assertFalse(classify(q)[1])
+        self.assertEqual(classify("-l hello"), ("hello", False))
