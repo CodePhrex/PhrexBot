@@ -7,7 +7,7 @@ import requests
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-HELP = "Phrex | Intelligence on Command\n/phrex status [project]\n/phrex builds [project]\n/phrex progress [project]\n/phrex digest [project]\n/phrex alerts [project]\n/phrex approvals [project]\n/phrex security [project]\n/phrex tasks\n/phrex dashboard (administrator)\n/phrex queue | executing | health\n/phrex health inference | health inference result (administrator)\n/phrex cancel [ID] | retry [ID]\n/phrex history | metrics | diagnostics | performance [days]\n/phrex providers | providers health | providers quota | providers metrics | providers timing (administrator)\n/phrex help"
+HELP = "Phrex | Intelligence on Command\n/phrex status [project]\n/phrex builds [project]\n/phrex progress [project]\n/phrex digest [project]\n/phrex alerts [project]\n/phrex approvals [project]\n/phrex security [project]\n/phrex tasks\n/phrex dashboard (administrator)\n/phrex queue | executing | health\n/phrex health inference | health inference result (administrator)\n/phrex cancel [ID] | retry [ID]\n/phrex history | metrics | diagnostics | performance [days]\n/phrex providers | providers health | providers quota | providers metrics | providers timing | providers dashboard (administrator)\n/phrex help"
 PENDING = set()
 
 def parse_repos(raw):
