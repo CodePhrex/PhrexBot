@@ -23,3 +23,17 @@ class HealthTests(unittest.TestCase):
             root = Path(folder).resolve()
             self.assertEqual(inventory_path({"PHREX_DATA_ROOT": str(root)}), root / "projects.db")
             self.assertEqual(inventory_path({"PHREX_DATA_ROOT": str(root), "PHREX_PROJECT_DB": str(root / "custom.db")}), root / "custom.db")
+
+    def test_native_and_legacy_process_detection(self):
+        from types import SimpleNamespace
+        from runtime_health import process_health
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            def proc(pid, script, cwd):
+                return SimpleNamespace(info={"pid": pid, "cmdline": ["python.exe", script], "cwd": str(cwd)})
+            native = proc(1, str(root / "service_entry.py"), root)
+            legacy = proc(2, "bot.py", root)
+            unrelated = proc(3, "service_entry.py", root / "other")
+            self.assertEqual(process_health(root, [native]), {"state": "observed", "process_count": 1})
+            self.assertEqual(process_health(root, [native, legacy, unrelated])["process_count"], 2)
+            self.assertEqual(process_health(root, [unrelated])["state"], "not_observed")

@@ -20,7 +20,7 @@ def inventory_health(path, now=None):
         return {"state": "unknown"}
 
 def process_health(root, processes):
-    expected = (Path(root) / "bot.py").resolve()
+    expected = {(Path(root) / name).resolve() for name in ("bot.py", "service_entry.py")}
     found = set()
     for process in processes:
         try:
@@ -30,14 +30,14 @@ def process_health(root, processes):
             if not args or not Path(args[0]).name.lower().startswith("python"):
                 continue
             for arg in args[1:]:
-                if Path(arg).name.lower() != "bot.py":
+                if Path(arg).name.lower() not in ("bot.py", "service_entry.py"):
                     continue
                 path = Path(arg)
                 if not path.is_absolute():
                     if not cwd:
                         continue
                     path = Path(cwd) / path
-                if path.resolve() == expected:
+                if path.resolve() in expected:
                     found.add(info["pid"])
         except (OSError, ValueError, TypeError, KeyError):
             continue
