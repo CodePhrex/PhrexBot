@@ -366,7 +366,7 @@ class LogStreamTests(unittest.TestCase):
                     client = Mock()
                     client.auth_test.return_value = {"team_id": "T_TEST"}
                     client.conversations_info.return_value = {"channel": info}
-                    with patch.dict("os.environ", {"PHREX_LOG_CHANNEL": "C0CM8QC7601"}), patch("log_stream.threading.Thread") as thread, patch("log_stream.entries") as scan:
+                    with patch.dict("os.environ", {"PHREX_LOG_CHANNEL": "C0CM8QC7601"}), patch("log_stream.data_root"), patch("log_stream.threading.Thread") as thread, patch("log_stream.entries") as scan:
                         start_log_stream(client, "T_TEST")
                         thread.call_args.kwargs["target"]()
                     scan.assert_not_called()
