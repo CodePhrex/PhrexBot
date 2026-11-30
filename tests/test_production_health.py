@@ -7,6 +7,9 @@ class ProductionHealthTests(unittest.TestCase):
         patcher = patch.dict("os.environ", {"GITHUB_TOKEN": ""})
         patcher.start()
         self.addCleanup(patcher.stop)
+        recovery = patch("production_health.recovery_lines", return_value=["Recovery configuration: unknown"])
+        recovery.start()
+        self.addCleanup(recovery.stop)
 
     def test_denied(self):
         for user, team in [("member", "T"), ("admin", "other"), ("*", "T")]:
@@ -63,3 +66,9 @@ class ProductionHealthTests(unittest.TestCase):
             self.assertFalse(get.call_args.kwargs["allow_redirects"])
             get.return_value.status_code = 403
             self.assertEqual(github_health_lines(), ["GitHub connectivity: HTTP 403"])
+
+    def test_health_classification(self):
+        from production_health import health_classification
+        self.assertEqual(health_classification(["Windows service state: stopped"]), "critical")
+        self.assertIn("degraded", health_classification(["AI model availability: missing"]))
+        self.assertIn("partially verified", health_classification([]))

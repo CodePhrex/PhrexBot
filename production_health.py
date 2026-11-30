@@ -2,6 +2,7 @@
 import os
 import time
 import requests
+import subprocess
 from runtime_health import inventory_health, inventory_path
 from runtime_paths import data_root
 from ollama_readiness import readiness
@@ -51,6 +52,34 @@ def github_health_lines():
         return ["GitHub connectivity: unknown"]
 
 
+def recovery_lines():
+    if os.name != "nt":
+        return ["Recovery configuration: unknown"]
+    try:
+        # Fixed system executable and service name; no shell or configuration changes.
+        executable = os.path.join(os.environ["SystemRoot"], "System32", "sc.exe")
+        result = subprocess.run([executable, "qfailure", "PhrexIntelligence"], capture_output=True, text=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+        if result.returncode != 0:
+            return ["Recovery configuration: unknown"]
+        # English SCM output only; unrecognized/localized output remains unknown.
+        import re
+        actions = re.findall(r"(?:FAILURE_ACTIONS\s*:\s*|^\s+)(RESTART|NONE|REBOOT|RUN PROCESS)\b", result.stdout, re.MULTILINE)
+        if not actions:
+            return ["Recovery configuration: unknown"]
+        return ["Recovery configuration: " + ("restart configured" if "RESTART" in actions else "no restart configured")]
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+        return ["Recovery configuration: unknown"]
+
+
+def health_classification(lines):
+    if "Windows service state: stopped" in lines:
+        return "critical"
+    if any(line.startswith(("GitHub connectivity: HTTP ", "AI engine connectivity: unavailable", "AI model availability: missing")) for line in lines):
+        return "degraded; acceptance incomplete"
+    # A command response cannot prove database integrity, inference or recovery behavior.
+    return "partially verified; acceptance incomplete"
+
+
 def health_report(*, user, team, expected_team, administrators):
     if not user or user == "*" or team != expected_team or not expected_team or user not in administrators:
         raise PermissionError("Administrator access required")
@@ -74,7 +103,9 @@ def health_report(*, user, team, expected_team, administrators):
     except (OSError, ValueError, psutil.Error):
         lines.append("Runtime uptime: unknown")
     lines.extend(windows_service_lines())
-    lines.extend(["Slack command delivery: responsive", "Recovery configuration: not tested"])
+    lines.append("Slack command delivery: responsive")
+    lines.extend(recovery_lines())
     lines.extend(github_health_lines())
     lines.extend(ai_engine_lines())
+    lines.insert(1, "Overall health: " + health_classification(lines))
     return "\n".join(lines)
