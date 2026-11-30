@@ -8,6 +8,7 @@ from threading import BoundedSemaphore
 from security import EventGate
 from host_telemetry import snapshot
 from intelligence import LocalIntelligence
+from adaptive_routing import public_answer, configured_cloud, classify
 
 COMMANDS = frozenset('help status builds progress digest alerts approvals security tasks dashboard'.split())
 def is_natural(question):
@@ -38,6 +39,7 @@ def project_evidence(question, path):
 class NaturalRouter:
     def __init__(self, model, team, admins, repos, token, report):
         self.ai = LocalIntelligence(model)
+        self.cloud = configured_cloud()
         self.team,self.admins,self.repos,self.token,self.report = team,admins,repos,token,report
         self.gate=EventGate()
         self.slots=BoundedSemaphore(1)
@@ -52,11 +54,14 @@ class NaturalRouter:
         if not self.gate.admit(body.get('trigger_id'),user) or not self.slots.acquire(blocking=False):
             return 'Intelligence busy or rate limited. Retry shortly.'
         try:
+            question, cloud_safe = classify(question)
+            if not question:
+                raise ValueError('Invalid question')
+            if cloud_safe:
+                progress('Waiting for Neural Engine')
+                return public_answer(self.cloud, self.ai, question, user_id=user, team_id=team, expected_team=self.team, administrators=self.admins)
             evidence={'configured_projects':self.repos,'scope':'Configured repositories only; no complete roadmap or task history.'}
             q=question.lower()
-            if re.fullmatch(r'(hello|hi|hey|thanks|thank you|how are you|hello, how are you)[.!? ]*',q.strip()):
-                progress('Waiting for Ollama inference')
-                return self.ai.answer(question,{},user_id=user,team_id=team,expected_team=self.team,administrators=self.admins, **({'on_chunk':on_chunk} if on_chunk is not None else {}))
             progress('Searching project knowledge')
             try:
                 evidence['project_knowledge']=project_evidence(question,os.getenv('PHREX_PROJECT_DB'))
@@ -88,7 +93,7 @@ class NaturalRouter:
                     except Exception:
                         live.append({'repository':match.group(1),'availability':'Unavailable'})
                 evidence['targeted_repository_activity']=live
-            progress('Waiting for Ollama inference')
+            progress('Waiting for Neural Core')
             return self.ai.answer(question,evidence,user_id=user,team_id=team,expected_team=self.team,administrators=self.admins, **({'on_chunk':on_chunk} if on_chunk is not None else {}))
         finally:
             self.slots.release()
