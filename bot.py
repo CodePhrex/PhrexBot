@@ -168,7 +168,12 @@ def main():
         from async_inference import registry
         if question.strip().lower().split()[:1] in [["queue"], ["executing"], ["cancel"], ["health"]]:
             ack()
-            respond(text=execution_command(registry, question, body), response_type="ephemeral")
+            result = execution_command(registry, question, body)
+            if question.strip().lower() == "health" and body.get("user_id") in administrators:
+                from production_health import health_report
+                result = health_report(user=body.get("user_id"), team=body.get("team_id"),
+                    expected_team=team, administrators=administrators) + "\n\n" + result
+            respond(text=result, response_type="ephemeral")
             return
         if is_natural(question) and router is not None and body.get("user_id") in administrators:
             ack({"response_type": "ephemeral", "text": ":phrex-pending: *Request received.* Waiting for the intelligence engine. Please allow time for processing."})
