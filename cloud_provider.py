@@ -45,10 +45,12 @@ class ProviderCircuit:
 
 
 class GroqProvider:
-    def __init__(self, api_key, session=None, quota=None):
+    def __init__(self, api_key, session=None, quota=None, *, model_quota=None, advanced=False):
         if not isinstance(api_key, str) or not api_key.strip():
             raise ValueError("Groq credential required")
         self._model = require_model(DEFAULT_CHAT, "chat")
+        self.model_quota = model_quota
+        self.advanced = advanced is True and model_quota is not None
         self._key = api_key
         self.session = session or requests.Session()
         if session is None:
@@ -67,7 +69,11 @@ class GroqProvider:
         try:
             if self.quota is not None:
                 self.quota.reserve()
-            with self.session.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer " + self._key}, json={"model": self._model, "messages": [{"role": "user", "content": canonical}], "max_completion_tokens": 256}, timeout=(5, 30), allow_redirects=False) as response:
+            from groq_selection import select_model
+            model = select_model(canonical, self.advanced)
+            if self.model_quota is not None:
+                self.model_quota.reserve(model)
+            with self.session.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer " + self._key}, json={"model": model, "messages": [{"role": "user", "content": canonical}], "max_completion_tokens": 256}, timeout=(5, 30), allow_redirects=False) as response:
                 if response.status_code != 200:
                     self.circuit.failure(response.status_code, response.headers.get("Retry-After"))
                     raise RuntimeError("Groq unavailable: HTTP " + str(response.status_code))
