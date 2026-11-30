@@ -34,12 +34,13 @@ class ProviderCircuit:
 
 
 class GroqProvider:
-    def __init__(self, api_key, session=None):
+    def __init__(self, api_key, session=None, quota=None):
         if not isinstance(api_key, str) or not api_key.strip():
             raise ValueError("Groq credential required")
         self._key = api_key
         self.session = session or requests.Session()
         self.circuit = ProviderCircuit()
+        self.quota = quota
 
     def answer(self, question, *, user_id, team_id, expected_team, administrators, public_approved=False):
         if public_approved is not True or not expected_team or team_id != expected_team or not user_id or user_id == "*" or user_id not in administrators:
@@ -50,6 +51,8 @@ class GroqProvider:
             raise PermissionError("Public question required")
         self.circuit.acquire()
         try:
+            if self.quota is not None:
+                self.quota.reserve()
             with self.session.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer " + self._key}, json={"model": "openai/gpt-oss-20b", "messages": [{"role": "user", "content": canonical}], "max_completion_tokens": 256}, timeout=(5, 30), allow_redirects=False) as response:
                 if response.status_code != 200:
                     self.circuit.failure(response.status_code, response.headers.get("Retry-After"))
