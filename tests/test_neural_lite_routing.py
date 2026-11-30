@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import patch, Mock
 from adaptive_routing import public_answer
 from intelligence import LocalIntelligence
@@ -15,6 +15,7 @@ class LiteRoutingTests(unittest.TestCase):
         with patch.object(LocalIntelligence,'answer',return_value='lite') as answer:
             self.assertEqual(public_answer(None,self.local,'hello',**self.identity),'lite')
             answer.assert_called_once_with('hello',{},**self.identity)
+            self.assertEqual(measure.call_args.args[0],'Neural Lite')
             self.assertEqual(public_answer(None,self.local,'private details',**self.identity),'core')
             self.assertEqual(public_answer(None,self.local,'-l hello',**self.identity),'core')
 
