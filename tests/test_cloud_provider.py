@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import MagicMock
 from cloud_provider import GroqProvider
 
@@ -37,3 +37,33 @@ class GroqTests(unittest.TestCase):
         self.response.json.return_value = {"choices": []}
         with self.assertRaises(RuntimeError):
             self.provider.answer("hello", **self.identity)
+
+    def test_payment_suspends(self):
+        self.response.status_code = 402
+        for _ in range(2):
+            with self.assertRaises(RuntimeError):
+                self.provider.answer("hello", **self.identity)
+        self.session.post.assert_called_once()
+
+    def test_rate_limit_cooldown(self):
+        self.response.status_code = 429
+        self.response.headers = {"Retry-After": "120"}
+        self.provider.circuit.clock = lambda: 100
+        with self.assertRaises(RuntimeError):
+            self.provider.answer("hello", **self.identity)
+        self.assertEqual(self.provider.circuit.until, 220)
+        with self.assertRaises(RuntimeError):
+            self.provider.answer("hello", **self.identity)
+        self.session.post.assert_called_once()
+        self.provider.circuit.clock = lambda: 221
+        self.response.status_code = 200
+        self.assertEqual(self.provider.answer("hello", **self.identity), "answer")
+
+    def test_busy(self):
+        self.provider.circuit.acquire()
+        try:
+            with self.assertRaises(RuntimeError):
+                self.provider.answer("hello", **self.identity)
+            self.session.post.assert_not_called()
+        finally:
+            self.provider.circuit.lock.release()
