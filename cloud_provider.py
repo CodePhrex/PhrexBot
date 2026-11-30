@@ -4,6 +4,17 @@ import requests
 from threading import Lock
 from time import monotonic
 
+PUBLIC_SYSTEM = ("Answer accurately in 2-4 short complete sentences. Avoid unnecessary headings, "
+                 "tables and code fences. Qualify uncertainty and avoid overstating scientific claims.")
+
+def completion_text(choice):
+    content = choice["message"]["content"]
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("Missing completion")
+    if choice.get("finish_reason") == "length" or len(content) > 12000:
+        return content[:11950] + "\n[Response reached the generation limit.]"
+    return content
+
 class CloudProvider(Protocol):
     def answer(self, question, *, user_id, team_id, expected_team, administrators, public_approved=False): ...
 
@@ -81,7 +92,7 @@ class GroqProvider:
                     alternative = DEFAULT_CHAT if model != DEFAULT_CHAT else "openai/gpt-oss-120b"
                     model = require_model(alternative, "chat")
                     self.model_quota.reserve(model)
-            with self.session.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer " + self._key}, json={"model": model, "messages": [{"role": "user", "content": canonical}], "max_completion_tokens": 256}, timeout=(5, 30), allow_redirects=False) as response:
+            with self.session.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer " + self._key}, json={"model": model, "messages": [{"role": "system", "content": PUBLIC_SYSTEM}, {"role": "user", "content": canonical}], "max_completion_tokens": 256}, timeout=(5, 30), allow_redirects=False) as response:
                 if response.status_code != 200:
                     self.circuit.failure(response.status_code, response.headers.get("Retry-After"))
                     raise RuntimeError("Groq unavailable: HTTP " + str(response.status_code))
@@ -92,7 +103,7 @@ class GroqProvider:
                 if not isinstance(content, str) or not content.strip():
                     self.circuit.failure()
                     raise RuntimeError("Groq returned no answer")
-                return content[:12000]
+                return completion_text(payload["choices"][0])
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
             self.circuit.failure()
             raise RuntimeError("Groq request failed") from None
