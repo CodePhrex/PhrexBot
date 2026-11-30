@@ -7,7 +7,7 @@ import requests
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-HELP = "Phrex | Intelligence on Command\n/phrex status [project]\n/phrex builds [project]\n/phrex progress [project]\n/phrex digest [project]\n/phrex alerts [project]\n/phrex approvals [project]\n/phrex security [project]\n/phrex tasks\n/phrex dashboard (administrator)\n/phrex queue | executing | health\n/phrex health inference (administrator)\n/phrex cancel [ID] | retry [ID]\n/phrex history | metrics | diagnostics | performance [days]\n/phrex help"
+HELP = "Phrex | Intelligence on Command\n/phrex status [project]\n/phrex builds [project]\n/phrex progress [project]\n/phrex digest [project]\n/phrex alerts [project]\n/phrex approvals [project]\n/phrex security [project]\n/phrex tasks\n/phrex dashboard (administrator)\n/phrex queue | executing | health\n/phrex health inference (administrator)\n/phrex cancel [ID] | retry [ID]\n/phrex history | metrics | diagnostics | performance [days]\n/phrex providers | providers health | providers quota | providers metrics (administrator)\n/phrex help"
 PENDING = set()
 
 def parse_repos(raw):
@@ -163,6 +163,12 @@ def main():
             from diagnostic_commands import diagnostic_command
             from diagnostic_renderer import diagnostic_payload
             respond(**diagnostic_payload(diagnostic_command(question, body)))
+            return
+        if question.strip().lower().split()[:1] == ["providers"]:
+            ack()
+            from provider_commands import provider_report
+            result = provider_report(question, user=body.get("user_id"), team=body.get("team_id"), expected_team=team, administrators=administrators, cloud=getattr(router, "cloud", None))
+            respond(text=result, response_type="ephemeral")
             return
         if question.strip().lower() == "health inference":
             ack()
