@@ -4,12 +4,26 @@ import re
 import requests
 from adaptive_metrics import measure, fallback
 from neural_engine import CloudIntelligence
+from cloud_provider import GroqProvider
+
+def cloud_configuration():
+    if os.getenv("PHREX_CLOUD_ENABLED") != "true":
+        return "disabled", None
+    provider = os.getenv("PHREX_CLOUD_PROVIDER", "ollama").strip().lower()
+    if provider == "groq":
+        key = os.getenv("PHREX_GROQ_API_KEY", "").strip()
+        return ("Groq configured; live readiness unverified", GroqProvider(key)) if key else ("Groq credential missing", None)
+    if provider == "ollama":
+        model = os.getenv("PHREX_CLOUD_MODEL", "").strip()
+        if model.lower().endswith(":cloud"):
+            return "configured; live readiness unverified", CloudIntelligence(model, enabled=True)
+        return "invalid or missing model", None
+    return "unsupported provider", None
+
 
 def configured_cloud():
-    if os.getenv("PHREX_CLOUD_ENABLED") != "true":
-        return None
-    model = os.getenv("PHREX_CLOUD_MODEL", "").strip()
-    return CloudIntelligence(model, enabled=True) if model else None
+    return cloud_configuration()[1]
+
 
 def public_answer(cloud, local, question, **identity):
     if cloud is not None:

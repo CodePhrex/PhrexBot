@@ -34,9 +34,8 @@ def ai_engine_lines():
     lines = [f"AI engine connectivity: {connectivity}", f"AI model availability: {model}", latest_observation(configured_model)]
     if state != "disabled":
         lines.append(f"AI readiness probe duration: {elapsed}ms")
-    cloud = os.getenv("PHREX_CLOUD_ENABLED") == "true"
-    model = os.getenv("PHREX_CLOUD_MODEL", "").strip()
-    lines.append("AI cloud configuration: " + ("disabled" if not cloud else "configured; live readiness unverified" if model.lower().endswith(":cloud") else "invalid or missing model"))
+    from adaptive_routing import cloud_configuration
+    lines.append("AI cloud configuration: " + cloud_configuration()[0])
     lines.extend(adaptive_lines())
     return lines
 

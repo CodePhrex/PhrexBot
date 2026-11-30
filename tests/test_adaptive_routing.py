@@ -28,3 +28,16 @@ class RoutingTests(unittest.TestCase):
         for q in ("-l Explain quantum computing", "-c Explain my private project", "Explain gravity password=secret", "public: my token", "What is Droid Lab?"):
             self.assertFalse(classify(q)[1])
         self.assertEqual(classify("-l hello"), ("hello", False))
+
+    @patch.dict("os.environ", {"PHREX_CLOUD_ENABLED": "true", "PHREX_CLOUD_PROVIDER": "groq", "PHREX_GROQ_API_KEY": "test-key"}, clear=True)
+    def test_groq_config(self):
+        from cloud_provider import GroqProvider
+        self.assertIsInstance(configured_cloud(), GroqProvider)
+
+    @patch.dict("os.environ", {"PHREX_CLOUD_ENABLED": "true", "PHREX_CLOUD_PROVIDER": "groq"}, clear=True)
+    def test_missing_key(self):
+        self.assertIsNone(configured_cloud())
+
+    @patch.dict("os.environ", {"PHREX_CLOUD_ENABLED": "true", "PHREX_CLOUD_PROVIDER": "unknown"}, clear=True)
+    def test_unknown_provider(self):
+        self.assertIsNone(configured_cloud())
