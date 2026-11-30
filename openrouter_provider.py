@@ -10,6 +10,8 @@ class OpenRouterProvider:
             raise ValueError("Explicit free model and quota required")
         self._key = api_key
         self.session = session or requests.Session()
+        if session is None:
+            self.session.trust_env = False
         self.circuit = ProviderCircuit()
         self.quota = quota
 
