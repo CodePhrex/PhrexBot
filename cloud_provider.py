@@ -72,7 +72,15 @@ class GroqProvider:
             from groq_selection import select_model
             model = select_model(canonical, self.advanced)
             if self.model_quota is not None:
-                self.model_quota.reserve(model)
+                from model_quota import ModelQuotaExhausted
+                try:
+                    self.model_quota.reserve(model)
+                except ModelQuotaExhausted:
+                    if not self.advanced:
+                        raise
+                    alternative = DEFAULT_CHAT if model != DEFAULT_CHAT else "openai/gpt-oss-120b"
+                    model = require_model(alternative, "chat")
+                    self.model_quota.reserve(model)
             with self.session.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer " + self._key}, json={"model": model, "messages": [{"role": "user", "content": canonical}], "max_completion_tokens": 256}, timeout=(5, 30), allow_redirects=False) as response:
                 if response.status_code != 200:
                     self.circuit.failure(response.status_code, response.headers.get("Retry-After"))
