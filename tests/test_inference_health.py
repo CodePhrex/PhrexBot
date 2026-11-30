@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch as admission_patch, Mock as AdmissionMock
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -61,3 +62,10 @@ class InferenceHealthTests(unittest.TestCase):
             self.assertNotIn("local", observation_path().read_text())
             observation_path().write_text("invalid")
             self.assertIn("not tested", latest_observation("local"))
+
+
+def setUpModule():
+    global _admission_fixture
+    _admission_fixture = admission_patch("inference_admission.psutil.virtual_memory", return_value=AdmissionMock(percent=50, available=2*1024**3))
+    _admission_fixture.start()
+    unittest.addModuleCleanup(_admission_fixture.stop)

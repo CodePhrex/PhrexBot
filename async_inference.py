@@ -4,6 +4,7 @@ from threading import BoundedSemaphore, Event, Thread, Lock
 from time import monotonic
 from uuid import uuid4
 import requests
+from inference_admission import ResourceBusy
 from execution_registry import ExecutionRegistry
 
 registry = ExecutionRegistry()
@@ -101,6 +102,9 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
                 outcome = 'cancelled'
                 failure_code = 'cancelled'
                 answer = 'Your intelligence request was cancelled.'
+            except ResourceBusy:
+                failure_code = "resource_busy"
+                answer = "Local intelligence deferred due to resource pressure or another active inference. Please retry shortly."
             except PermissionError:
                 failure_code = 'authorization'
                 answer = "Administrator access required."

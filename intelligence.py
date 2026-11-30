@@ -3,6 +3,7 @@ import json
 from time import monotonic
 import requests
 from streaming import collect_stream
+from inference_admission import admission
 
 SYSTEM = """You are Phrex, CodePhrex Intelligence. Speak naturally, professionally and concisely.
 For greetings, thanks and casual conversation, respond warmly and directly without requiring evidence.
@@ -31,21 +32,22 @@ class LocalIntelligence:
         context = json.dumps(evidence, ensure_ascii=False)
         if len(context)>24000:
             raise ValueError('Evidence exceeds context limit')
-        deadline = monotonic() + 180
-        response = self.session.post('http://127.0.0.1:11434/api/chat',
-            json={'model':self.model,'stream':on_chunk is not None,'messages':[
-                {'role':'system','content':SYSTEM},
-                {'role':'user','content':json.dumps({'question':question,'evidence':evidence},ensure_ascii=False)}],
-                'options':{'num_predict':256,'num_ctx':4096,'temperature':0.2}},
-            timeout=(5,180),allow_redirects=False, **({'stream':True} if on_chunk is not None else {}))
-        if on_chunk is not None:
-            with response:
-                if response.status_code != 200:
-                    raise RuntimeError('Local inference unavailable')
-                return collect_stream(response.iter_lines(), on_chunk, deadline=deadline)
-        if response.status_code != 200:
-            raise RuntimeError('Local inference unavailable')
-        content = response.json().get('message',{}).get('content')
-        if not isinstance(content,str) or not content.strip():
-            raise RuntimeError('Local inference returned no answer')
-        return content[:12000]
+        with admission() as residency:
+            deadline = monotonic() + 180
+            response = self.session.post('http://127.0.0.1:11434/api/chat',
+                json={'model':self.model,'keep_alive':residency,'stream':on_chunk is not None,'messages':[
+                    {'role':'system','content':SYSTEM},
+                    {'role':'user','content':json.dumps({'question':question,'evidence':evidence},ensure_ascii=False)}],
+                    'options':{'num_predict':256,'num_ctx':4096,'temperature':0.2}},
+                timeout=(5,180),allow_redirects=False, **({'stream':True} if on_chunk is not None else {}))
+            if on_chunk is not None:
+                with response:
+                    if response.status_code != 200:
+                        raise RuntimeError('Local inference unavailable')
+                    return collect_stream(response.iter_lines(), on_chunk, deadline=deadline)
+            if response.status_code != 200:
+                raise RuntimeError('Local inference unavailable')
+            content = response.json().get('message',{}).get('content')
+            if not isinstance(content,str) or not content.strip():
+                raise RuntimeError('Local inference returned no answer')
+            return content[:12000]
