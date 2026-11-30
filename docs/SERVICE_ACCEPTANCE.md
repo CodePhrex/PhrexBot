@@ -27,3 +27,7 @@ Stop and disable the service, verify owned processes exit, preserve service data
 ## Outstanding debt
 
 All SVC-01 through SVC-07 documented limitations remain open until tested and deployed. Track D01-D03/D11/D18/D19 in TECHNICAL_DEBT.md. SVC-08 is an acceptance specification, not a completed migration. No installation, account provisioning or host mutation is performed by this document.
+
+## Post-cutover configuration contract
+
+The review-only wrapper template intentionally remains Manual for initial registration. After explicit administrator acceptance, the approved production policy is delayed automatic startup, recovery reset 86400 seconds, restart after 30000 ms then 60000 ms, and no subsequent action. Upgrades must preserve the installed SCM policy; do not reinstall the wrapper as a routine code update. Verify all recovery entries through SCM, not merely the presence of restart actions. Cooperative socket cleanup is not proof that WinSW delivers an interrupt or that all workers exit before its timeout. Test actual stop and restart separately.
