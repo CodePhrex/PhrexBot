@@ -6,6 +6,7 @@ import subprocess
 from runtime_health import inventory_health, inventory_path
 from runtime_paths import data_root
 from ollama_readiness import readiness
+from inference_health import latest_observation
 
 
 def windows_service_lines():
@@ -23,12 +24,13 @@ def windows_service_lines():
 
 def ai_engine_lines():
     start = time.monotonic()
-    result = readiness(os.getenv("PHREX_OLLAMA_MODEL", "").strip())
+    configured_model = os.getenv("PHREX_OLLAMA_MODEL", "").strip()
+    result = readiness(configured_model)
     elapsed = max(0, int((time.monotonic() - start) * 1000))
     state = result.get("state")
     connectivity = {"disabled": "disabled", "model_listed": "responsive", "model_missing": "responsive", "invalid_response": "invalid response", "unavailable": "unavailable"}.get(state, "unknown")
     model = {"model_listed": "available", "model_missing": "missing", "disabled": "disabled"}.get(state, "unknown")
-    lines = [f"AI engine connectivity: {connectivity}", f"AI model availability: {model}", "AI inference: not tested"]
+    lines = [f"AI engine connectivity: {connectivity}", f"AI model availability: {model}", latest_observation(configured_model)]
     if state != "disabled":
         lines.append(f"AI readiness probe duration: {elapsed}ms")
     return lines
@@ -87,6 +89,8 @@ def health_classification(lines):
         return "critical"
     if any(line.startswith(("GitHub connectivity: HTTP ", "AI engine connectivity: unavailable", "AI model availability: missing")) for line in lines):
         return "degraded; acceptance incomplete"
+    if any(line.startswith("Resource warning:") for line in lines):
+        return "degraded; resource pressure; acceptance incomplete"
     # A command response cannot prove database integrity, inference or recovery behavior.
     return "partially verified; acceptance incomplete"
 
@@ -105,12 +109,15 @@ def health_report(*, user, team, expected_team, administrators):
                          ("Memory", lambda: psutil.virtual_memory().percent),
                          ("Storage", lambda: psutil.disk_usage(str(data_root())).percent)):
         try:
-            lines.append(f"{label}: {probe():.1f}%")
+            value = probe()
+            lines.append(f"{label}: {value:.1f}%")
+            if value >= 95 or (label == "Memory" and value >= 90):
+                lines.append(f"Resource warning: {label} utilization high")
         except (OSError, ValueError, KeyError, psutil.Error):
             lines.append(f"{label}: unknown")
     try:
         uptime = max(0, int(time.time() - psutil.Process().create_time()))
-        lines.append(f"Runtime uptime: {uptime}s")
+        lines.append(f"Runtime uptime: {uptime//3600}h {(uptime%3600)//60}m {uptime%60}s")
     except (OSError, ValueError, psutil.Error):
         lines.append("Runtime uptime: unknown")
     lines.extend(windows_service_lines())
