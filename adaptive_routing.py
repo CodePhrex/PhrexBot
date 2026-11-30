@@ -1,5 +1,6 @@
 """Cloud-first for explicitly public input; operational evidence stays local."""
 import os
+from response_attribution import AttributedAnswer
 import re
 import requests
 from time import monotonic
@@ -112,7 +113,7 @@ def public_answer(cloud, local, question, *, progress=None, **identity):
             progress("Neural Cloud | Processing public request")
             name = next((label for label, cls in [("Groq", GroqProvider)] + [(v[0], v[1]) for v in PROVIDERS.values()] if isinstance(cloud, cls)), None)
             call = lambda: cloud.answer(question, public_approved=True, **identity)
-            return measure("Neural Cloud", lambda: measure(name, call) if name else call())
+            return AttributedAnswer(measure("Neural Cloud", lambda: measure(name, call) if name else call()), "Neural Cloud")
         except (requests.RequestException, RuntimeError):
             fallback()
     from intelligence import LocalIntelligence
@@ -120,10 +121,10 @@ def public_answer(cloud, local, question, *, progress=None, **identity):
             and classify(question)[1] and len(question) <= 512
             and isinstance(local, LocalIntelligence)):
         progress("Neural Lite | Processing general knowledge")
-        return measure("Neural Lite", lambda: LocalIntelligence(
-            "llama3.2:latest", lightweight=True).answer(question, {}, **identity))
+        return AttributedAnswer(measure("Neural Lite", lambda: LocalIntelligence(
+            "llama3.2:latest", lightweight=True).answer(question, {}, **identity)), "Neural Lite")
     progress("Neural Core | Processing local request")
-    return measure("Neural Core", lambda: local_public_answer(local, question, **identity))
+    return AttributedAnswer(measure("Neural Core", lambda: local_public_answer(local, question, **identity)), "Neural Core")
 
 
 def local_public_answer(local, question, **identity):
