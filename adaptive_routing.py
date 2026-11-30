@@ -72,10 +72,7 @@ def single_provider(provider):
     if provider in PROVIDERS:
         return additional_provider(provider)
     if provider == "ollama":
-        model = os.getenv("PHREX_CLOUD_MODEL", "").strip()
-        if model.lower().endswith(":cloud"):
-            return "configured; live readiness unverified", CloudIntelligence(model, enabled=True)
-        return "invalid or missing model", None
+        return "legacy cloud disabled; quota-controlled provider required", None
     return "unsupported provider", None
 
 
