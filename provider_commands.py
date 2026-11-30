@@ -15,7 +15,11 @@ def benchmark(cloud, identity):
     try:
         engines = cloud.engines if isinstance(cloud, ProviderChain) else [("single", cloud)]
         lines = ["PHREX | Provider benchmark (one public greeting per configured provider)"]
+        deadline = monotonic() + 90
         for _, engine in engines:
+            if monotonic() >= deadline:
+                lines.append("Remaining providers not tested; admission budget exhausted.")
+                break
             label = next((name for name, cls in [("Groq", GroqProvider)] + [(v[0],v[1]) for v in REGISTRY.values()] if isinstance(engine, cls)), None)
             if label is None:
                 continue

@@ -2,6 +2,9 @@
 import os
 import re
 import requests
+from time import monotonic
+
+CLOUD_ADMISSION_SECONDS = 45
 from adaptive_metrics import measure, fallback
 from neural_engine import CloudIntelligence
 from cloud_provider import GroqProvider
@@ -83,7 +86,10 @@ class ProviderChain:
     def answer(self, question, **identity):
         if identity.get("public_approved") is not True or not classify(question)[1]:
             raise PermissionError("Public question required")
+        deadline = monotonic() + CLOUD_ADMISSION_SECONDS
         for name, engine in self.engines:
+            if monotonic() >= deadline:
+                break
             label = "Groq" if name == "groq" else PROVIDERS[name][0]
             try:
                 return measure(label, lambda: engine.answer(question, **identity))
