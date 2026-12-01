@@ -2,13 +2,38 @@
 import hashlib
 import re
 import subprocess
+import threading
 from pathlib import Path
 from ci_sentinel import REPOSITORIES
 
 SHA = re.compile(r"^[a-f0-9]{40}$")
 MAX_PATCH = 1024 * 1024
 
-def inspect_candidate(item, root, git, run=subprocess.run):
+def bounded_read(args, *, cwd, limit=MAX_PATCH, timeout=15):
+    """Bound pipe collection and kill the direct child on timeout or overflow."""
+    with subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        def expire():
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        timer = threading.Timer(timeout, expire)
+        timer.daemon = True
+        timer.start()
+        try:
+            output = proc.stdout.read(limit + 1)
+            if len(output) > limit:
+                raise ValueError("output limit exceeded")
+            if proc.wait(timeout=2) != 0:
+                raise ValueError("git inspection failed")
+            return output
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+
+def inspect_candidate(item, root, git, read_command=bounded_read):
     """Return a patch fingerprint for manual review, never a test-success assertion."""
     try:
         repo, sha = item["repository"], item["head_sha"]
@@ -27,9 +52,8 @@ def inspect_candidate(item, root, git, run=subprocess.run):
         if not Path(git).is_absolute() or Path(git).suffix.lower() != ".exe":
             return None
         def read(*args):
-            return run([git, "-c", "core.hooksPath=NUL", *args], cwd=str(work),
-                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                       stderr=subprocess.DEVNULL, timeout=15, check=True).stdout
+            return read_command([git, "-c", "core.hooksPath=NUL", *args],
+                                cwd=str(work), limit=MAX_PATCH, timeout=15)
         if read("rev-parse", "HEAD").strip() != sha.encode():
             return None
         if read("symbolic-ref", "--short", "HEAD").strip() != item["receipt"].encode():
