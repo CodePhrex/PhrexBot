@@ -6,6 +6,7 @@ from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 from ci_sentinel import IncidentStore
 from ci_sentinel_outbox import SlackOutbox, CHANNEL
+from ci_sentinel_lifecycle_worker import cycle as lifecycle_cycle
 
 def acceptance(send):
     """One labeled transport probe; never creates or modifies incidents."""
@@ -43,7 +44,11 @@ def main():
         result=outbox.dispatch_one(send)
         if result!="idle":
             print("CI Sentinel delivery:",result,flush=True)
-        time.sleep(2 if result=="idle" else .25)
+        # Each queue gets one delivery opportunity; neither can starve the other.
+        lifecycle=lifecycle_cycle(path,send)
+        if lifecycle["enqueued"] or lifecycle["delivery"]!="idle":
+            print("CI Sentinel lifecycle:",lifecycle["enqueued"],lifecycle["delivery"],flush=True)
+        time.sleep(2 if result=="idle" and lifecycle["delivery"]=="idle" else .25)
 
 if __name__=="__main__":
     raise SystemExit(main())
