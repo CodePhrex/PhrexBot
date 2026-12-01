@@ -22,7 +22,7 @@ class AdapterTests(unittest.TestCase):
         self.run=Mock()
         def execute(args,**kwargs):
             result=Mock()
-            result.stdout="https://github.com/"+REPO if "get-url" in args else SHA if "rev-parse" in args else ""
+            result.stdout="https://github.com/"+REPO if "get-url" in args else SHA if "rev-parse" in args else "calculator.py" if args[-2:]==["diff","--name-only"] else ""
             return result
         self.run.side_effect=execute
 
@@ -35,9 +35,28 @@ class AdapterTests(unittest.TestCase):
         calls=[c.args[0] for c in self.run.call_args_list]
         agent=next(c for c in calls if c[0]==self.codex)
         self.assertIn("workspace-write",agent)
+        self.assertIn('windows.sandbox="elevated"',agent)
         self.assertNotIn("danger-full-access",agent)
         self.assertTrue(all("push" not in c and "merge" not in c for c in calls))
         self.assertEqual(next(c.kwargs["timeout"] for c in self.run.call_args_list if c.args[0][0]==self.codex),180)
+
+    def test_candidate_rejections(self):
+        original=self.run.side_effect
+        for command,output in [
+            (["diff","--name-only"],""),
+            (["diff","--name-only"],".github/workflows/ci.yml"),
+            (["diff","--name-only"],"tests/test_calculator.py"),
+            (["diff","--cached","--name-only"],"calculator.py"),
+            (["ls-files","--others","--exclude-standard"],"unexpected.py"),
+        ]:
+            with self.subTest(command=command,output=output):
+                def execute(args,**kwargs):
+                    result=original(args,**kwargs)
+                    if args[1:]==command:
+                        result.stdout=output
+                    return result
+                self.run.side_effect=execute
+                self.assertEqual(self.invoke()["status"],"unknown")
 
     def test_wrong_scope(self):
         self.assertEqual(self.invoke(dict(E,repository="Other/Repo"))["status"],"not_started")
