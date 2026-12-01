@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ class LedgerTests(unittest.TestCase):
         RepairQueue(self.path)
         self.item=dict(repository="CodePhrex/PhrexBot",run_id=123,attempt=1,
                        head_sha="a"*40,state="dispatched",receipt="fixture")
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO ci_repair(repository,run_id,attempt,head_sha,state,receipt) VALUES(?,?,?,?,?,?)",tuple(self.item.values()))
         self.ledger=ValidationLedger(self.path,clock=lambda:123.0)
         self.evidence=dict(state="review_required",head_sha="a"*40,patch_sha256="b"*64,changed_files=1)
@@ -22,7 +23,7 @@ class LedgerTests(unittest.TestCase):
         return self.ledger.inspect(self.item,"unused","unused",lambda *args:self.evidence)
 
     def record(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute("SELECT disposition,patch_sha256,regression_status,inspected_at FROM ci_candidate_validation").fetchone()
 
     def test_persistent_evidence(self):
@@ -50,7 +51,7 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(self.inspect(),"quarantined")
 
     def test_stale_queue_receipt(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE ci_repair SET state='uncertain'")
         self.assertEqual(self.inspect(),"quarantined")
 
