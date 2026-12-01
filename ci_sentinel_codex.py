@@ -47,7 +47,17 @@ def prepare(evidence,key,root,clones,codex,git,run=subprocess.run):
         if actual not in ("https://github.com/"+repo,"https://github.com/"+repo+".git"):
             return {"status":"not_started","retryable":False}
         stage="commit_check"
-        command([git,"cat-file","-e",sha+"^{commit}"],clone,15)
+        try:
+            command([git,"cat-file","-e",sha+"^{commit}"],clone,15)
+        except subprocess.CalledProcessError:
+            # Trusted controller only; fetch the verified exact SHA from the checked origin.
+            # No branch updates, tags, submodules or automatic agent network access.
+            stage="exact_head_fetch"
+            command([git,"-c","core.hooksPath=NUL","-c","protocol.file.allow=never",
+                     "fetch","--no-tags","--no-recurse-submodules","--no-write-fetch-head",
+                     "origin",sha],clone,45)
+            stage="commit_recheck"
+            command([git,"cat-file","-e",sha+"^{commit}"],clone,15)
         root.mkdir(parents=True,exist_ok=True)
         stage="worktree_setup"
         command([git,"worktree","add","-b",branch,str(work),sha],clone,60)

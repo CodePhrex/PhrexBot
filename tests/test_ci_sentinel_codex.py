@@ -88,6 +88,36 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(self.invoke()["status"],"unknown")
         self.assertEqual(log.output,["WARNING:ci_sentinel_codex:Sentinel candidate quarantined: empty_patch"])
 
+    def test_missing_commit_refresh(self):
+        original=self.run.side_effect
+        checks=0
+        def execute(args,**kwargs):
+            nonlocal checks
+            if "cat-file" in args:
+                checks+=1
+                if checks==1:
+                    raise subprocess.CalledProcessError(1,args)
+            return original(args,**kwargs)
+        self.run.side_effect=execute
+        self.assertEqual(self.invoke()["status"],"accepted")
+        fetch=next(c for c in self.run.call_args_list if "fetch" in c.args[0])
+        self.assertEqual(fetch.args[0][-2:],["origin",SHA])
+        self.assertIn("--no-recurse-submodules",fetch.args[0])
+        self.assertEqual(fetch.kwargs["timeout"],45)
+        self.assertEqual(checks,2)
+
+    def test_refresh_failure_quarantines(self):
+        original=self.run.side_effect
+        def execute(args,**kwargs):
+            if "cat-file" in args or "fetch" in args:
+                raise subprocess.CalledProcessError(1,args)
+            return original(args,**kwargs)
+        self.run.side_effect=execute
+        with self.assertLogs("ci_sentinel_codex",level="WARNING") as logs:
+            self.assertEqual(self.invoke()["status"],"unknown")
+        self.assertIn("exact_head_fetch_nonzero_exit"," ".join(logs.output))
+        self.assertFalse(any(c.args[0][0]==self.codex for c in self.run.call_args_list))
+
     def test_wrong_scope(self):
         self.assertEqual(self.invoke(dict(E,repository="Other/Repo"))["status"],"not_started")
         self.run.assert_not_called()
