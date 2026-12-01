@@ -1,0 +1,54 @@
+import tempfile
+import unittest
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from ci_sentinel import IncidentStore
+from ci_sentinel_outbox import SlackOutbox
+from ci_sentinel_repair import RepairQueue
+from ci_sentinel_dashboard import snapshot
+
+class DashboardTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path=Path(tmp.name)/"incidents.db"
+        IncidentStore(self.path)
+        self.key=("CodePhrex/PhrexDNA",123,1,"a"*40)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_incidents(repository,run_id,attempt,head_sha,conclusion,received_at) VALUES (?,?,?,?,?,?)",(*self.key,"failure","2026-01-01"))
+
+    def test_missing_optional_tables(self):
+        row=snapshot(self.path)["incidents"][0]
+        self.assertIsNone(row["r_state"])
+        self.assertIsNone(row["s_state"])
+
+    def test_joined_state_excludes_receipts(self):
+        outbox=SlackOutbox(self.path)
+        outbox.dispatch_one(lambda channel,text:{"ok":True,"channel":channel,"ts":"secret-receipt"})
+        repair=RepairQueue(self.path)
+        item=repair.claim({"CodePhrex/PhrexDNA"})
+        repair.finish(item,"dispatched","private-receipt")
+        data=snapshot(self.path)
+        row=data["incidents"][0]
+        self.assertEqual(row["r_state"],"dispatched")
+        self.assertEqual(row["s_state"],"sent")
+        self.assertNotIn("receipt",str(data))
+        self.assertTrue(data["read_only"])
+
+    def test_missing_database_not_created(self):
+        path=self.path.parent/"missing.db"
+        with self.assertRaises(sqlite3.Error):
+            snapshot(path)
+        self.assertFalse(path.exists())
+
+    def test_bounded_snapshot(self):
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.executemany("INSERT INTO ci_incidents(repository,run_id,attempt,head_sha,conclusion,received_at) VALUES (?,?,?,?,?,?)",
+                [(self.key[0],i,1,self.key[3],"failure","2026-01-02") for i in range(200,405)])
+        data=snapshot(self.path)
+        self.assertEqual(len(data["incidents"]),200)
+        self.assertTrue(data["truncated"])
+
+if __name__=="__main__":
+    unittest.main()
