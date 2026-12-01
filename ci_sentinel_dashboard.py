@@ -25,6 +25,12 @@ def snapshot(path):
                 fields+=f", {alias}.state AS {alias}_state, {alias}.tries AS {alias}_tries"
             else:
                 fields+=f", NULL AS {alias}_state, NULL AS {alias}_tries"
+        if "ci_candidate_validation" in tables:
+            joins+=" LEFT JOIN ci_candidate_validation v USING(repository,run_id,attempt,head_sha)"
+            fields+=", CASE WHEN v.disposition IN ('review_required','quarantined') THEN v.disposition END AS review_state"
+            fields+=", CASE WHEN v.disposition='review_required' AND v.regression_status='passed' THEN 'passed' WHEN v.repository IS NOT NULL THEN 'unverified' END AS regression_state"
+        else:
+            fields+=", NULL AS review_state, NULL AS regression_state"
         sql=("SELECT i.repository,i.run_id,i.attempt,i.head_sha,i.conclusion,i.received_at"+fields+
              " FROM ci_incidents i"+joins+" ORDER BY i.received_at DESC LIMIT 201")
         rows=[dict(r) for r in db.execute(sql)]
