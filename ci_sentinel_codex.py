@@ -50,11 +50,19 @@ def prepare(evidence,key,root,clones,codex,git,run=subprocess.run):
                 "Failure categories: "+", ".join(sorted({j["classification"] for j in jobs})))
         # No inherited user config, approvals or network elevation. No raw logs in prompt.
         env={k:v for k,v in os.environ.items() if not any(s in k.upper() for s in ("TOKEN","SECRET","PASSWORD","API_KEY","PRIVATE_KEY","CREDENTIAL"))}
-        run([codex,"exec","--ignore-user-config","--sandbox","workspace-write","-c",'approval_policy="never"',
+        run([codex,"exec","--ignore-user-config","--sandbox","workspace-write","-c",'windows.sandbox="elevated"',"-c",'approval_policy="never"',
              "-c","sandbox_workspace_write.network_access=false","--ephemeral","-C",str(work),prompt],
              cwd=str(work),env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
              timeout=180,check=True)
         if command([git,"rev-parse","HEAD"],work,15).stdout.strip()!=sha:
+            return {"status":"unknown"}
+        # A successful CLI exit is not evidence of a patch. Reject empty or staged candidates.
+        if command([git,"diff","--cached","--name-only"],work,15).stdout.strip():
+            return {"status":"unknown"}
+        if command([git,"ls-files","--others","--exclude-standard"],work,15).stdout.strip():
+            return {"status":"unknown"}
+        changed=command([git,"diff","--name-only"],work,15).stdout.splitlines()
+        if not changed or any(p.startswith((".github/","tests/")) or p.endswith(("AGENTS.md",".gitmodules")) for p in changed):
             return {"status":"unknown"}
         # Receipt means candidate prepared, never a successful repair or CI result.
         return {"status":"accepted","receipt":branch}
