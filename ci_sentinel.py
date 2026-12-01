@@ -4,6 +4,7 @@ import hmac
 import json
 import re
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 
 REPOSITORIES = frozenset("CodePhrex/"+name for name in (
@@ -55,7 +56,7 @@ class IncidentStore:
     """Persistent idempotent queue. Each operation uses its own connection."""
     def __init__(self, path):
         self.path = str(path)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS ci_incidents (
                 repository TEXT NOT NULL, run_id INTEGER NOT NULL,
                 attempt INTEGER NOT NULL, head_sha TEXT NOT NULL,
@@ -67,7 +68,7 @@ class IncidentStore:
         incident = parse_event(body, headers, secret, allowed)
         if incident is None:
             return "ignored"
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             cursor = db.execute("""INSERT OR IGNORE INTO ci_incidents
                 (repository,run_id,attempt,head_sha,conclusion,received_at)
                 VALUES (?,?,?,?,?,?)""",
@@ -79,7 +80,7 @@ class IncidentStore:
     def pending(self, limit=100):
         if type(limit) is not int or not 1 <= limit <= 500:
             raise ValueError("invalid limit")
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.row_factory = sqlite3.Row
             return [dict(row) for row in db.execute(
                 "SELECT * FROM ci_incidents WHERE state='pending' ORDER BY received_at,repository,run_id LIMIT ?", (limit,))]
