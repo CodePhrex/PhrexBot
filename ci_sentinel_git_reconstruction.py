@@ -8,10 +8,11 @@ import io
 import os
 from pathlib import Path
 import re
-import subprocess
+import time
 import tarfile
 import tempfile
 
+from ci_sentinel_git_budget import collect, remaining
 from ci_sentinel import REPOSITORIES
 from ci_sentinel_artifact import MAX_BYTES, MAX_FILES, MAX_FILE_BYTES
 from ci_sentinel_canonical_artifact import canonicalize
@@ -23,7 +24,7 @@ class GitReconstruction:
             raise ValueError("absolute Git executable required")
         self.repositories=dict(repositories)
 
-    def _run(self, repo, *args, index=None, data=None):
+    def _run(self, repo, *args, index=None, data=None, deadline):
         if repo not in REPOSITORIES or repo not in self.repositories:
             raise ValueError("unauthorized repository")
         path=Path(self.repositories[repo])
@@ -36,27 +37,23 @@ class GitReconstruction:
                    GIT_NO_LAZY_FETCH="1",GIT_OPTIONAL_LOCKS="0")
         if index is not None:
             env["GIT_INDEX_FILE"]=str(index)
-        result=subprocess.run([self.git,"--git-dir="+str(path),
-                               "-c","core.hooksPath="+os.devnull,
-                               "-c","protocol.allow=never",*args],
-                              input=data if data is not None else b"",
-                              stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                              env=env,cwd=str(path),timeout=20,check=True)
-        if len(result.stdout)>MAX_BYTES:
-            raise ValueError("output too large")
-        return result.stdout
+        return collect([self.git,"--git-dir="+str(path),
+                        "-c","core.hooksPath="+os.devnull,
+                        "-c","protocol.allow=never",*args],
+                       cwd=str(path),env=env,data=data if data is not None else b"",
+                       limit=MAX_BYTES,timeout=remaining(deadline))
 
-    def _head(self, repo, sha):
+    def _head(self, repo, sha, deadline):
         if not isinstance(sha,str) or not re.fullmatch("[a-f0-9]{40}",sha):
             raise ValueError("invalid commit")
-        if self._run(repo,"rev-parse","--is-bare-repository").strip()!=b"true":
+        if self._run(repo,"rev-parse","--is-bare-repository",deadline=deadline).strip()!=b"true":
             raise ValueError("bare repository required")
-        if self._run(repo,"rev-parse","--verify",sha+"^{commit}").strip()!=sha.encode():
+        if self._run(repo,"rev-parse","--verify",sha+"^{commit}",deadline=deadline).strip()!=sha.encode():
             raise ValueError("commit mismatch")
         return sha
 
-    def _snapshot(self, repo, tree):
-        entries=self._run(repo,"ls-tree","-r","-z",tree).split(b"\0")
+    def _snapshot(self, repo, tree, deadline):
+        entries=self._run(repo,"ls-tree","-r","-z",tree,deadline=deadline).split(b"\0")
         entries=[e for e in entries if e]
         if not 0<len(entries)<=MAX_FILES:
             raise ValueError("invalid tree size")
@@ -68,10 +65,10 @@ class GitReconstruction:
                 if mode not in (b"100644",b"100755") or kind!=b"blob" or not re.fullmatch(b"[a-f0-9]{40}",oid):
                     raise ValueError("nonregular source entry")
                 obj=oid.decode("ascii")
-                size=int(self._run(repo,"cat-file","-s",obj))
+                size=int(self._run(repo,"cat-file","-s",obj,deadline=deadline))
                 if not 0<=size<=MAX_FILE_BYTES:
                     raise ValueError("blob too large")
-                data=self._run(repo,"cat-file","blob",obj)
+                data=self._run(repo,"cat-file","blob",obj,deadline=deadline)
                 if len(data)!=size or out.tell()+size+1024>MAX_BYTES:
                     raise ValueError("snapshot size mismatch")
                 info=tarfile.TarInfo(name.decode("utf-8"))
@@ -84,19 +81,21 @@ class GitReconstruction:
         return result
 
     def read_baseline(self, repo, sha):
-        self._head(repo,sha)
-        return sha,self._snapshot(repo,sha)
+        deadline=time.monotonic()+120
+        self._head(repo,sha,deadline)
+        return sha,self._snapshot(repo,sha,deadline)
 
     def apply_patch(self, repo, sha, patch):
-        self._head(repo,sha)
+        deadline=time.monotonic()+120
+        self._head(repo,sha,deadline)
         if type(patch) is not bytes or not 0<len(patch)<=1024*1024:
             raise ValueError("invalid patch")
         with tempfile.TemporaryDirectory(prefix="sentinel-index-") as temp:
             index=Path(temp)/"index"
-            self._run(repo,"read-tree",sha,index=index)
-            self._run(repo,"apply","--cached","--whitespace=nowarn","-",index=index,data=patch)
+            self._run(repo,"read-tree",sha,index=index,deadline=deadline)
+            self._run(repo,"apply","--cached","--whitespace=nowarn","-",index=index,data=patch,deadline=deadline)
             tree=self._run(repo,"write-tree",index=index).strip().decode("ascii")
             if not re.fullmatch("[a-f0-9]{40}",tree):
                 raise ValueError("invalid tree")
-            result=self._snapshot(repo,tree)
+            result=self._snapshot(repo,tree,deadline)
         return sha,hashlib.sha256(patch).hexdigest(),result
