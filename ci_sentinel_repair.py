@@ -87,6 +87,13 @@ class RepairQueue:
         result=diagnose(item,api,scope)
         if result["state"]!="diagnosed":
             return self.finish(item,"stale" if result["state"]=="stale" else "blocked")
+        # Authorization or diagnostics may have consumed the lease. Never dispatch expired work.
+        with closing(sqlite3.connect(self.path)) as db:
+            active=db.execute("""SELECT 1 FROM ci_repair WHERE repository=? AND run_id=? AND attempt=?
+                AND head_sha=? AND state='leased' AND token=? AND lease_until>?""",
+                (*self.key(item),item["token"],self.clock())).fetchone()
+        if not active:
+            return "uncertain"
         key=":".join(map(str,self.key(item)))
         try:
             response=dispatch(result,key)
