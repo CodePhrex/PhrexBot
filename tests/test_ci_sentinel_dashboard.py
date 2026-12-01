@@ -7,6 +7,7 @@ from ci_sentinel import IncidentStore
 from ci_sentinel_outbox import SlackOutbox
 from ci_sentinel_repair import RepairQueue
 from ci_sentinel_dashboard import snapshot
+from ci_sentinel_validation import ValidationLedger
 
 class DashboardTests(unittest.TestCase):
     def setUp(self):
@@ -22,6 +23,8 @@ class DashboardTests(unittest.TestCase):
         row=snapshot(self.path)["incidents"][0]
         self.assertIsNone(row["r_state"])
         self.assertIsNone(row["s_state"])
+        self.assertIsNone(row["review_state"])
+        self.assertIsNone(row["regression_state"])
 
     def test_joined_state_excludes_receipts(self):
         outbox=SlackOutbox(self.path)
@@ -35,6 +38,22 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(row["s_state"],"sent")
         self.assertNotIn("receipt",str(data))
         self.assertTrue(data["read_only"])
+
+    def test_validation_state_sanitized(self):
+        ValidationLedger(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_candidate_validation VALUES(?,?,?,?,?,?,?,?,?)",
+                       (*self.key,"a"*64,1,"review_required",1.0,"passed"))
+        data=snapshot(self.path)
+        row=data["incidents"][0]
+        self.assertEqual(row["review_state"],"review_required")
+        self.assertEqual(row["regression_state"],"passed")
+        self.assertNotIn("patch_sha256",row)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("UPDATE ci_candidate_validation SET disposition='quarantined'")
+        row=snapshot(self.path)["incidents"][0]
+        self.assertEqual(row["review_state"],"quarantined")
+        self.assertEqual(row["regression_state"],"unverified")
 
     def test_missing_database_not_created(self):
         path=self.path.parent/"missing.db"
