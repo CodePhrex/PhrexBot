@@ -76,6 +76,18 @@ class AdapterTests(unittest.TestCase):
                 self.assertIn(label," ".join(logs.output))
                 self.assertNotIn("sensitive-fixture"," ".join(logs.output))
 
+    def test_empty_patch_diagnostic(self):
+        original=self.run.side_effect
+        def execute(args,**kwargs):
+            result=original(args,**kwargs)
+            if args[1:]==["diff","--name-only"]:
+                result.stdout=""
+            return result
+        self.run.side_effect=execute
+        with self.assertLogs("ci_sentinel_codex",level="WARNING") as log:
+            self.assertEqual(self.invoke()["status"],"unknown")
+        self.assertEqual(log.output,["WARNING:ci_sentinel_codex:Sentinel candidate quarantined: empty_patch"])
+
     def test_wrong_scope(self):
         self.assertEqual(self.invoke(dict(E,repository="Other/Repo"))["status"],"not_started")
         self.run.assert_not_called()
