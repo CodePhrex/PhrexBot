@@ -1,0 +1,71 @@
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from contextlib import closing
+from unittest.mock import Mock
+from ci_sentinel import IncidentStore
+from ci_sentinel_outbox import CHANNEL,MAX_ATTEMPTS
+from ci_sentinel_lifecycle_outbox import LifecycleOutbox
+
+class LifecycleOutboxTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path=Path(tmp.name)/"db.sqlite3"
+        IncidentStore(self.path)
+        self.key=("CodePhrex/PhrexBot",123,1,"a"*40)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_incidents(repository,run_id,attempt,head_sha,conclusion,received_at) VALUES(?,?,?,?,?,?)",(*self.key,"failure","2026-01-01"))
+        self.now=100
+        self.q=LifecycleOutbox(self.path,lambda:self.now)
+
+    def test_deduplication_persists(self):
+        self.assertTrue(self.q.enqueue(*self.key,"dispatched"))
+        self.assertFalse(LifecycleOutbox(self.path).enqueue(*self.key,"dispatched"))
+        self.assertTrue(self.q.enqueue(*self.key,"review_required"))
+
+    def test_unknown_incident_rejected(self):
+        self.assertFalse(self.q.enqueue(self.key[0],999,1,self.key[3],"blocked"))
+        self.assertFalse(self.q.enqueue(*self.key,"invalid"))
+
+    def test_confirmed_delivery(self):
+        self.q.enqueue(*self.key,"dispatched")
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        self.assertEqual(self.q.dispatch_one(send),"sent")
+        self.assertEqual(self.q.dispatch_one(send),"idle")
+        send.assert_called_once()
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state,slack_ts FROM ci_lifecycle_outbox").fetchone(),("sent","1.2"))
+
+    def test_rate_limit_delay_and_ceiling(self):
+        self.q.enqueue(*self.key,"blocked")
+        send=Mock(return_value={"ok":False,"error":"ratelimited","retry_after":10})
+        for i in range(MAX_ATTEMPTS):
+            self.assertEqual(self.q.dispatch_one(send),"retry" if i<MAX_ATTEMPTS-1 else "dead")
+            self.assertEqual(self.q.dispatch_one(send),"idle")
+            self.now+=10
+        self.assertEqual(self.q.dispatch_one(send),"idle")
+        self.assertEqual(send.call_count,MAX_ATTEMPTS)
+
+    def test_ambiguous_delivery_not_retried(self):
+        self.q.enqueue(*self.key,"uncertain")
+        send=Mock(side_effect=OSError)
+        self.assertEqual(self.q.dispatch_one(send),"uncertain")
+        self.now+=1000
+        self.assertEqual(self.q.dispatch_one(send),"idle")
+        send.assert_called_once()
+
+    def test_expired_lease_and_stale_receipt(self):
+        self.q.enqueue(*self.key,"review_required")
+        item=self.q.claim()
+        self.assertIsNone(self.q.claim())
+        self.now+=121
+        self.assertIsNone(self.q.claim())
+        self.assertEqual(self.q.finish(item,"sent","late"),"uncertain")
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state,slack_ts FROM ci_lifecycle_outbox").fetchone(),("uncertain",None))
+
+    def test_wrong_channel_is_uncertain(self):
+        self.q.enqueue(*self.key,"recovered")
+        self.assertEqual(self.q.dispatch_one(Mock(return_value={"ok":True,"channel":"wrong","ts":"1"})),"uncertain")
