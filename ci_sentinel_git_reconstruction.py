@@ -94,7 +94,7 @@ class GitReconstruction:
             index=Path(temp)/"index"
             self._run(repo,"read-tree",sha,index=index,deadline=deadline)
             self._run(repo,"apply","--cached","--whitespace=nowarn","-",index=index,data=patch,deadline=deadline)
-            tree=self._run(repo,"write-tree",index=index).strip().decode("ascii")
+            tree=self._run(repo,"write-tree",index=index,deadline=deadline).strip().decode("ascii")
             if not re.fullmatch("[a-f0-9]{40}",tree):
                 raise ValueError("invalid tree")
             result=self._snapshot(repo,tree,deadline)
