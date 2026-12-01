@@ -1,0 +1,61 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+from ci_sentinel_codex import prepare
+
+REPO="CodePhrex/PhrexBot"
+SHA="a"*40
+E={"repository":REPO,"head_sha":SHA,"run_id":123,"attempt":1,"state":"diagnosed","failed_jobs":[{"classification":"test_failure"}]}
+KEY=f"{REPO}:123:1:{SHA}"
+
+class AdapterTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.clone=self.root/"clone"
+        self.clone.mkdir()
+        self.work=self.root/"work"
+        self.codex=str(self.root/"codex.exe")
+        self.git=str(self.root/"git.exe")
+        self.run=Mock()
+        def execute(args,**kwargs):
+            result=Mock()
+            result.stdout="https://github.com/"+REPO if "get-url" in args else SHA if "rev-parse" in args else ""
+            return result
+        self.run.side_effect=execute
+
+    def invoke(self,e=E,key=KEY):
+        return prepare(e,key,self.work,{REPO:self.clone},self.codex,self.git,self.run)
+
+    def test_authorized_candidate(self):
+        result=self.invoke()
+        self.assertEqual(result["status"],"accepted")
+        calls=[c.args[0] for c in self.run.call_args_list]
+        agent=next(c for c in calls if c[0]==self.codex)
+        self.assertIn("workspace-write",agent)
+        self.assertNotIn("danger-full-access",agent)
+        self.assertTrue(all("push" not in c and "merge" not in c for c in calls))
+        self.assertEqual(next(c.kwargs["timeout"] for c in self.run.call_args_list if c.args[0][0]==self.codex),180)
+
+    def test_wrong_scope(self):
+        self.assertEqual(self.invoke(dict(E,repository="Other/Repo"))["status"],"not_started")
+        self.run.assert_not_called()
+
+    def test_wrong_key(self):
+        self.assertEqual(self.invoke(key="wrong")["status"],"not_started")
+        self.run.assert_not_called()
+
+    def test_unknown_class(self):
+        self.assertEqual(self.invoke(dict(E,failed_jobs=[{"classification":"unknown"}]))["status"],"not_started")
+        self.run.assert_not_called()
+
+    def test_wrong_remote(self):
+        self.run.side_effect=None
+        self.run.return_value.stdout="https://github.com/Other/Repo"
+        self.assertEqual(self.invoke()["status"],"not_started")
+        self.assertEqual(self.run.call_count,1)
+
+if __name__=="__main__":
+    unittest.main()
