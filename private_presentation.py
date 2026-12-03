@@ -17,6 +17,10 @@ def circuit_final_payload(answer, request_id, elapsed):
     from circuit_presentation import masthead, module, spine, footer
     from ascii_presentation import literal_block
     payload = final_payload(answer, request_id, elapsed)
+    if isinstance(answer, AttributedAnswer) and answer.tier == "Operational Intelligence":
+        from operational_navigation import operational_blocks
+        payload["blocks"] = operational_blocks(answer) + [payload["blocks"][-1]]
+        return payload
     native = payload["blocks"]
     if len(native) + 2 <= 50:
         payload["blocks"] = [
