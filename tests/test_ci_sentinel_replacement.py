@@ -55,5 +55,41 @@ class ReplacementTests(unittest.TestCase):
         self.api.run.side_effect=RuntimeError("unavailable")
         self.assertIsNone(self.verify())
 
+    def main_push(self):
+        for run in (self.old,self.new):
+            run.update(event="push",head_branch="main",pull_requests=[])
+        self.api.main_sha.return_value="b"*40
+
+    def test_main_push_success(self):
+        self.main_push()
+        self.assertEqual(self.verify()["pr_number"],0)
+        self.api.pr.assert_not_called()
+
+    def test_feature_branch_rejected(self):
+        self.main_push()
+        self.old["head_branch"]="feature"
+        self.assertIsNone(self.verify())
+
+    def test_mixed_event_rejected(self):
+        self.main_push()
+        self.new["event"]="pull_request"
+        self.assertIsNone(self.verify())
+
+    def test_main_moved_rejected(self):
+        self.main_push()
+        self.api.main_sha.side_effect=["b"*40,"c"*40]
+        self.assertIsNone(self.verify())
+
+    def test_push_missing_job_rejected(self):
+        self.main_push()
+        self.job["name"]="other"
+        self.assertIsNone(self.verify())
+
+    def test_same_commit_push_rejected(self):
+        self.main_push()
+        self.old["head_sha"]="b"*40
+        self.item["head_sha"]="b"*40
+        self.assertIsNone(self.verify())
+
 if __name__=="__main__":
     unittest.main()
