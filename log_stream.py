@@ -1,4 +1,3 @@
-from ascii_presentation import connect_log
 """Opt-in, private-channel operational log forwarding."""
 import os
 import re
@@ -11,6 +10,11 @@ from runtime_paths import data_root
 from runtime_logging import EVENTS
 
 LINE = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) (INFO|WARNING|ERROR|CRITICAL|DEBUG) (.+)")
+def log_payload(name, line):
+    """Operational logs deliberately bypass decorative presentation."""
+    return {"text": name + " | " + line, "mrkdwn": False,
+            "unfurl_links": False, "unfurl_media": False}
+
 def approved(line):
     m = LINE.fullmatch(line)
     if not m:
@@ -213,7 +217,7 @@ def start_log_stream(client, team):
                     persist(consumed)
                     try:
                         name, line = rows[key]
-                        client.chat_postMessage(channel=channel, **connect_log(dict(text=name + " | " + line, mrkdwn=False, unfurl_links=False, unfurl_media=False)))
+                        client.chat_postMessage(channel=channel, **log_payload(name, line))
                     except Exception as exc:
                         response = getattr(exc, "response", None)
                         if response is not None and getattr(response, "status_code", None) == 429:
