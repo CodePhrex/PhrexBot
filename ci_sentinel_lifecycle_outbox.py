@@ -3,7 +3,7 @@ import sqlite3
 import time
 import uuid
 from contextlib import closing
-from ci_sentinel_lifecycle import message
+from ci_sentinel_lifecycle import message, detailed_message
 from ci_sentinel_outbox import CHANNEL, MAX_ATTEMPTS
 
 class LifecycleOutbox:
@@ -66,11 +66,28 @@ class LifecycleOutbox:
                 (state,ts,self.clock()+delay,*self.key(item),item["token"]))
             return state if cur.rowcount==1 else "uncertain"
 
+    def render(self,item):
+        """Read decision metadata only for the same recorded blocked incident."""
+        reason=classification=None
+        if item["event"]=="blocked":
+            try:
+                with closing(sqlite3.connect(self.path)) as db:
+                    columns={row[1] for row in db.execute("PRAGMA table_info(ci_repair)")}
+                    if {"decision_reason","failure_classification"}.issubset(columns):
+                        row=db.execute("""SELECT decision_reason,failure_classification
+                            FROM ci_repair WHERE repository=? AND run_id=? AND attempt=?
+                            AND head_sha=? AND state='blocked'""",self.key(item)[:4]).fetchone()
+                        if row is not None:
+                            reason,classification=row
+            except sqlite3.Error:
+                pass
+        return detailed_message(*self.key(item),reason=reason,classification=classification)
+
     def dispatch_one(self,send):
         item=self.claim()
         if item is None:
             return "idle"
-        body=message(*self.key(item))
+        body=self.render(item)
         if body is None:
             return self.finish(item,"dead")
         try:

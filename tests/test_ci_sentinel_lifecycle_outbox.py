@@ -69,3 +69,46 @@ class LifecycleOutboxTests(unittest.TestCase):
     def test_wrong_channel_is_uncertain(self):
         self.q.enqueue(*self.key,"recovered")
         self.assertEqual(self.q.dispatch_one(Mock(return_value={"ok":True,"channel":"wrong","ts":"1"})),"uncertain")
+
+
+    def test_blocked_details_from_exact_incident(self):
+        from ci_sentinel_repair import RepairQueue
+        RepairQueue(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("""INSERT INTO ci_repair(repository,run_id,attempt,head_sha,state,
+                decision_reason,failure_classification) VALUES(?,?,?,?,'blocked',?,?)""",
+                (*self.key,"authorization_denied","test_failure"))
+        self.q.enqueue(*self.key,"blocked")
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        self.assertEqual(self.q.dispatch_one(send),"sent")
+        body=send.call_args.args[1]
+        self.assertIn("Repair authorization denied",body)
+        self.assertIn("Test failure",body)
+        self.assertIn("Not verified by this notification",body)
+        self.assertEqual(self.q.dispatch_one(send),"idle")
+
+    def test_legacy_missing_metadata(self):
+        self.q.enqueue(*self.key,"blocked")
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        self.assertEqual(self.q.dispatch_one(send),"sent")
+        self.assertIn("Not recorded / unverified",send.call_args.args[1])
+
+    def test_unknown_metadata_never_rendered(self):
+        from ci_sentinel_lifecycle import detailed_message
+        body=detailed_message(*self.key,"blocked","<!channel>","SECRET_RAW_LOG")
+        self.assertNotIn("<!channel>",body)
+        self.assertNotIn("SECRET_RAW_LOG",body)
+        self.assertIn("Not recorded / unverified",body)
+
+    def test_other_attempt_metadata_not_used(self):
+        from ci_sentinel_repair import RepairQueue
+        RepairQueue(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("""INSERT INTO ci_repair(repository,run_id,attempt,head_sha,state,
+                decision_reason,failure_classification) VALUES(?,?,?,?,'blocked',?,?)""",
+                (self.key[0],self.key[1],2,self.key[3],"authorization_denied","test_failure"))
+        self.q.enqueue(*self.key,"blocked")
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        self.assertEqual(self.q.dispatch_one(send),"sent")
+        self.assertNotIn("Repair authorization denied",send.call_args.args[1])
+        self.assertIn("Not recorded / unverified",send.call_args.args[1])
