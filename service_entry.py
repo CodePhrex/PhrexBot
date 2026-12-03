@@ -24,6 +24,15 @@ def prepare_environment(inherited):
     return env
 
 
+def run_service_runtime(run_bot, event_factory):
+    """Own the shutdown event for exactly the lifetime of the locked runtime."""
+    requested = event_factory()
+    try:
+        run_bot(shutdown_requested=requested)
+    finally:
+        requested.close()
+
+
 def main():
     if os.name != 'nt':
         return 2
@@ -34,7 +43,8 @@ def main():
         from bot import main as run_bot
         try:
             with runtime_lock():
-                run_bot()
+                from windows_shutdown_signal import ShutdownEvent
+                run_service_runtime(run_bot, ShutdownEvent)
         except AlreadyRunning:
             return 3
         return 0

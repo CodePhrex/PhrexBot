@@ -116,7 +116,7 @@ def report(command, repos, token):
 
 from renderer import blocks
 
-def main():
+def main(shutdown_requested=None):
     from slack_bolt import App
     from slack_bolt.adapter.socket_mode import SocketModeHandler
     team = os.environ["SLACK_TEAM_ID"]
@@ -251,7 +251,14 @@ def main():
     resource_stop = start_resource_monitor(app.client, team, audit)
     from service_shutdown import run_socket
     try:
-        run_socket(lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"]), (resource_stop, log_stop, retention_stop))
+        factory = lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"])
+        stops = (resource_stop, log_stop, retention_stop)
+        if shutdown_requested is None:
+            run_socket(factory, stops)
+        else:
+            from async_inference import registry as inference_registry
+            from shutdown_controller import run_controlled
+            run_controlled(factory, stops, shutdown_requested, inference_registry)
     except Exception:
         audit.error("Application runtime failed")
         raise
