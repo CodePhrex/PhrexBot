@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from ci_sentinel import REPOSITORIES
+from ci_sentinel_lifecycle import REASON_LABELS, CLASSIFICATION_LABELS
 
 def snapshot(path):
     # Read-only URI prevents accidental database creation or mutation.
@@ -25,6 +26,12 @@ def snapshot(path):
                 fields+=f", {alias}.state AS {alias}_state, {alias}.tries AS {alias}_tries"
             else:
                 fields+=f", NULL AS {alias}_state, NULL AS {alias}_tries"
+        columns={row[1] for row in db.execute("PRAGMA table_info(ci_repair)")} if "ci_repair" in tables else set()
+        for column in ("decision_reason","failure_classification"):
+            if column in columns:
+                fields+=f", CASE WHEN r.state IN ('blocked','stale') THEN r.{column} END AS {column}"
+            else:
+                fields+=f", NULL AS {column}"
         if "ci_candidate_validation" in tables:
             joins+=" LEFT JOIN ci_candidate_validation v USING(repository,run_id,attempt,head_sha)"
             fields+=", CASE WHEN v.disposition IN ('review_required','quarantined') THEN v.disposition END AS review_state"
@@ -34,6 +41,9 @@ def snapshot(path):
         sql=("SELECT i.repository,i.run_id,i.attempt,i.head_sha,i.conclusion,i.received_at"+fields+
              " FROM ci_incidents i"+joins+" ORDER BY i.received_at DESC LIMIT 201")
         rows=[dict(r) for r in db.execute(sql)]
+        for row in rows:
+            row["decision_reason"]=REASON_LABELS.get(row["decision_reason"])
+            row["failure_classification"]=CLASSIFICATION_LABELS.get(row["failure_classification"])
         return {"incidents":[r for r in rows[:200] if r["repository"] in REPOSITORIES],
                 "truncated":len(rows)>200,"repair_adapter":"not_verified","read_only":True}
 

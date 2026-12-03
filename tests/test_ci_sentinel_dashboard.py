@@ -25,6 +25,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIsNone(row["s_state"])
         self.assertIsNone(row["review_state"])
         self.assertIsNone(row["regression_state"])
+        self.assertIsNone(row["decision_reason"])
+        self.assertIsNone(row["failure_classification"])
 
     def test_joined_state_excludes_receipts(self):
         outbox=SlackOutbox(self.path)
@@ -54,6 +56,35 @@ class DashboardTests(unittest.TestCase):
         row=snapshot(self.path)["incidents"][0]
         self.assertEqual(row["review_state"],"quarantined")
         self.assertEqual(row["regression_state"],"unverified")
+
+    def test_recorded_decision_details(self):
+        RepairQueue(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_repair(repository,run_id,attempt,head_sha,state,decision_reason,failure_classification) VALUES(?,?,?,?,'blocked',?,?)",
+                       (*self.key,"authorization_denied","test_failure"))
+        row=snapshot(self.path)["incidents"][0]
+        self.assertEqual(row["decision_reason"],"Repair authorization denied")
+        self.assertEqual(row["failure_classification"],"Test failure")
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("UPDATE ci_repair SET decision_reason='SECRET_RAW_LOG',failure_classification='SECRET_RAW_LOG'")
+        row=snapshot(self.path)["incidents"][0]
+        self.assertIsNone(row["decision_reason"])
+        self.assertIsNone(row["failure_classification"])
+
+    def test_legacy_repair_schema(self):
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("CREATE TABLE ci_repair(repository TEXT,run_id INTEGER,attempt INTEGER,head_sha TEXT,state TEXT,tries INTEGER)")
+            db.execute("INSERT INTO ci_repair VALUES(?,?,?,?,?,?)",(*self.key,"blocked",1))
+        row=snapshot(self.path)["incidents"][0]
+        self.assertEqual(row["r_state"],"blocked")
+        self.assertIsNone(row["decision_reason"])
+        self.assertIsNone(row["failure_classification"])
+
+    def test_nonblocked_state_masks_decision(self):
+        RepairQueue(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_repair(repository,run_id,attempt,head_sha,state,decision_reason) VALUES(?,?,?,?,'dispatched','authorization_denied')",self.key)
+        self.assertIsNone(snapshot(self.path)["incidents"][0]["decision_reason"])
 
     def test_missing_database_not_created(self):
         path=self.path.parent/"missing.db"
