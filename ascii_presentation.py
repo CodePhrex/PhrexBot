@@ -1,28 +1,68 @@
 """Shared Slack presentation. Preserve structured content, privacy and controls."""
-from command_reference import panel
+from command_reference import panel, WIDTH
+
+def literal_block(value):
+    return {"type":"rich_text","elements":[{"type":"rich_text_preformatted",
+        "elements":[{"type":"text","text":value}]}]}
 
 def brand_block(title="PHREX | INTELLIGENCE SYSTEMS"):
-    # Native preformatted literal text prevents markup/mention injection.
-    return {"type":"rich_text","elements":[{"type":"rich_text_preformatted",
-        "elements":[{"type":"text","text":panel(title,["https://codephrex.com"])}]}]}
+    return literal_block(panel(title,["https://codephrex.com"]))
 
-def ascii_blocks(value):
-    # Keep arbitrary content verbatim: do not wrap or reinterpret code, URLs or mentions.
+def ascii_blocks(value, title="RESPONSE"):
+    # Preserve code, whitespace, Unicode, and long URLs rather than reflowing them.
     if not isinstance(value,str) or not value.strip():
         return []
-    return [{"type":"rich_text","elements":[{"type":"rich_text_preformatted",
-        "elements":[{"type":"text","text":value[i:i+2900]}]}]}
-        for i in range(0,len(value),2900)]
+    border="+"+"-"*WIDTH+"+"
+    heading=panel(title,[]).splitlines()[:2]
+    prefix="\n".join([*heading,border])+"\n"
+    result=[]
+    pending=[]
+    size=len(prefix)+len(border)
+    for line in value.split("\n"):
+        # Long or non-ASCII lines remain literal, with no misleading right border.
+        if len(line)<=WIDTH-2 and line.isascii() and "\t" not in line:
+            row="| "+line.ljust(WIDTH-2)+" |"
+        else:
+            row=line
+        if len(row)>2600:
+            if pending:
+                result.append(literal_block(prefix+"\n".join(pending)+"\n"+border))
+                pending=[]
+                size=len(prefix)+len(border)
+            result.extend(literal_block(row[i:i+2600]) for i in range(0,len(row),2600))
+            continue
+        if pending and size+len(row)+1>2800:
+            result.append(literal_block(prefix+"\n".join(pending)+"\n"+border))
+            pending=[]
+            size=len(prefix)+len(border)
+        pending.append(row)
+        size+=len(row)+1
+    if pending:
+        result.append(literal_block(prefix+"\n".join(pending)+"\n"+border))
+    return result
 
 def present(payload):
     result=dict(payload)
     blocks=result.get("blocks")
     if blocks:
-        # Preserve buttons, charts, links, attribution and all existing block elements.
-        # The help menu already uses its own ASCII branding.
         if any(b.get("type")=="section" and "CODEPHREX | PHREX COMMAND CENTER" in b.get("text",{}).get("text","") for b in blocks):
             return result
-        if len(blocks)<50:
+        if blocks[0]==brand_block():
+            return result
+        converted=[brand_block()]
+        title="RESPONSE"
+        for block in blocks:
+            t=block.get("text",{})
+            if block.get("type")=="header" and t.get("type")=="plain_text":
+                title=t["text"]
+                converted.append(literal_block(panel(title,[])))
+            elif block.get("type")=="section" and t.get("type")=="plain_text" and set(block)<= {"type","text"}:
+                converted.extend(ascii_blocks(t["text"],title) or [block])
+            else:
+                converted.append(block)
+        if len(converted)<=50:
+            result["blocks"]=converted
+        elif len(blocks)<50:
             result["blocks"]=[brand_block(),*blocks]
     else:
         body=ascii_blocks(result.get("text"))
