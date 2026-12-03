@@ -83,14 +83,15 @@ class LifecycleOutbox:
             except sqlite3.Error:
                 pass
         body=detailed_message(*self.key(item),reason=reason,classification=classification)
-        if body is None or item["event"]!="blocked":
+        if body is None or item["event"] not in ("blocked","replacement_observed"):
             return body
+        replacement_found=False
         # Historical context is a separate observation, never repair attribution.
         try:
             with closing(sqlite3.connect(self.path)) as db:
                 tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 key=self.key(item)[:4]
-                if "ci_historical_evidence" in tables:
+                if item["event"]=="blocked" and "ci_historical_evidence" in tables:
                     row=db.execute("""SELECT observation,observed_attempt FROM ci_historical_evidence
                         WHERE repository=? AND run_id=? AND attempt=? AND head_sha=?""",key).fetchone()
                     if row and type(row[1]) is int and row[1]>item["attempt"]:
@@ -103,9 +104,12 @@ class LifecycleOutbox:
                         ORDER BY checked_at DESC,replacement_run_id DESC,replacement_attempt DESC,replacement_head_sha DESC LIMIT 1""",key).fetchone()
                     if (row and type(row[0]) is int and row[0]>0 and row[0]!=item["run_id"]
                         and type(row[1]) is int and row[1]>0 and isinstance(row[2],str) and SHA.fullmatch(row[2])):
+                        replacement_found=True
                         body+=f"\n*Recorded successful replacement:* run {row[0]}, attempt {row[1]}, {row[2][:12]}\nhttps://github.com/{item['repository']}/actions/runs/{row[0]}"
         except sqlite3.Error:
             pass
+        if item["event"]=="replacement_observed" and not replacement_found:
+            return None
         return body+"\n*Repair attribution:* Historical observations do not establish Sentinel causation."
 
     def dispatch_one(self,send):
