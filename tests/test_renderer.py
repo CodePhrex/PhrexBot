@@ -15,3 +15,14 @@ class RendererTests(unittest.TestCase):
 
     def test_block_limit(self):
         self.assertLessEqual(len(blocks('\n'.join(['row'] * 100))), 50)
+
+    def test_digest_circuit_preserves_navigation(self):
+        result=blocks('demo: Latest workflow: success; no open PRs | https://github.com/CodePhrex/Demo','digest')
+        self.assertIn("EXECUTIVE DIGEST",str(result[0]))
+        self.assertIn("END OF TRANSMISSION",str(result[-1]))
+        self.assertTrue(any("accessory" in b and b["accessory"]["url"].startswith("https://github.com/CodePhrex/Demo") for b in result))
+        self.assertTrue(any("Read-only snapshot" in str(b) for b in result))
+
+    def test_digest_block_budget(self):
+        result=blocks("\n".join(["demo: Latest workflow: success; no open PRs | https://github.com/CodePhrex/Demo"]*100),"digest")
+        self.assertLessEqual(len(result),50)
