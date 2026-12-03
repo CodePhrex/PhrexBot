@@ -23,7 +23,8 @@ def circuit_final_payload(answer, request_id, elapsed):
             literal_block(masthead()+"\n"+spine()+"\n"+module("INTELLIGENCE RESPONSE",[
                 "Response content follows.",
             ])),
-            *native,
+            *native[:-1],
             literal_block(spine()+"\n"+footer()),
+            native[-1],
         ]
     return payload
