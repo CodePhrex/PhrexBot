@@ -5,7 +5,7 @@ from ci_sentinel_diagnostics import SHA, MAX_JOBS
 
 def verify_replacement(item, api, run_id, expected_sha, required_jobs):
     """Return evidence, not authorization or proof of Sentinel causation.
-    Support the same open pull request or successive main-branch pushes.
+    Support same-PR evidence or successive main-branch pushes.
     Caller supplies trusted required job names and expected current head.
     """
     try:
@@ -31,7 +31,8 @@ def verify_replacement(item, api, run_id, expected_sha, required_jobs):
             return None
         if old["event"]!=new["event"]:
             return None
-        if old["event"]=="push":
+        main_push=old["event"]=="push" and old.get("head_branch")=="main"
+        if main_push:
             # Zero is the explicit non-PR sentinel in the existing ledger schema.
             if old["head_branch"]!="main" or new["head_branch"]!="main" or sha==expected_sha:
                 return None
@@ -46,10 +47,17 @@ def verify_replacement(item, api, run_id, expected_sha, required_jobs):
             if type(number) is not int or number<=0 or [p["number"] for p in new["pull_requests"]]!=[number]:
                 return None
             pr=api.pr(repo,number)
-            if (pr["number"]!=number or pr["state"]!="open" or pr["draft"] is not False or
+            if (pr["number"]!=number or not (pr["state"]=="open" or
+                (pr["state"]=="closed" and pr.get("merged") is True)) or pr["draft"] is not False or
                 pr["head"]["sha"]!=expected_sha or pr["head"]["repo"]["full_name"]!=repo or
                 pr["base"]["repo"]["full_name"]!=repo or pr["base"]["ref"]!="main"):
                 return None
+            if old["event"]=="push":
+                branch=old["head_branch"]
+                if not isinstance(branch,str) or not branch or branch=="main" or new["head_branch"]!=branch or pr["head"]["ref"]!=branch or sha==expected_sha:
+                    return None
+                if api.is_ancestor(repo,sha,expected_sha) is not True:
+                    return None
         newer_attempt=new["run_attempt"]
         if type(newer_attempt) is not int or newer_attempt<=0:
             return None
@@ -65,8 +73,12 @@ def verify_replacement(item, api, run_id, expected_sha, required_jobs):
             ids.add(job["id"])
         if not set(required_jobs).issubset({job["name"] for job in jobs}):
             return None
-        if old["event"]=="push" and api.main_sha(repo)!=expected_sha:
+        if main_push and api.main_sha(repo)!=expected_sha:
             return None
+        if not main_push:
+            current=api.pr(repo,number)
+            if current!=pr:
+                return None
         return {"observation":"replacement_run_succeeded","repository":repo,
                 "original_run_id":original_id,"original_attempt":attempt,"original_head_sha":sha,
                 "replacement_run_id":run_id,"replacement_attempt":newer_attempt,
