@@ -5,8 +5,8 @@ WORDMARK=(
     r" |  __ \| |  | |  __ \|  ____\ \ / /",
     r" | |__) | |__| | |__) | |__   \ V /",
     r" |  ___/|  __  |  _  /|  __|   > <",
-    r" | |    | |  | | | \ \| |____ / . \",
-    r" |_|    |_|  |_|_|  \_\______/_/ \_\",
+    " | |    | |  | | | \\ \\| |____ / . \\",
+    " |_|    |_|  |_|_|  \\_\\______/_/ \\_\\",
 )
 
 def border(junction=False, heavy=True):
@@ -38,7 +38,11 @@ def footer():
 
 def console(panels, max_chars=2800):
     """Combine panels without truncating; keep separate groups if limits require."""
+    if not 1000<=max_chars<=2900:
+        raise ValueError("invalid console budget")
     pieces=[masthead(),*panels,footer()]
+    if any(len(piece)+len(spine())+1>max_chars for piece in pieces):
+        raise ValueError("oversized panel")
     result=[]
     pending=""
     for piece in pieces:
