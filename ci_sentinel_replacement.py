@@ -1,0 +1,63 @@
+"""Read-only verification of explicitly identified replacement CI runs."""
+from datetime import datetime
+from ci_sentinel import REPOSITORIES, FAILURES
+from ci_sentinel_diagnostics import SHA, MAX_JOBS
+
+def verify_replacement(item, api, run_id, expected_sha, required_jobs):
+    """Return evidence, not authorization or proof of Sentinel causation.
+    Deliberately restrict distinct replacements to the same pull request.
+    Caller supplies trusted required job names and expected current head.
+    """
+    try:
+        repo, original_id, attempt, sha=(item[k] for k in ("repository","run_id","attempt","head_sha"))
+        if repo not in REPOSITORIES or any(type(x) is not int or x<=0 for x in (original_id,attempt,run_id)) or original_id==run_id:
+            return None
+        if not all(isinstance(x,str) and SHA.fullmatch(x) for x in (sha,expected_sha)):
+            return None
+        if not isinstance(required_jobs,(tuple,list,set,frozenset)) or not required_jobs or len(required_jobs)>MAX_JOBS or not all(isinstance(x,str) and x for x in required_jobs):
+            return None
+        old=api.run(repo,original_id)
+        new=api.run(repo,run_id)
+        for run,rid,head in ((old,original_id,sha),(new,run_id,expected_sha)):
+            if (run["id"]!=rid or run["repository"]["full_name"]!=repo or
+                run["head_repository"]["full_name"]!=repo or run["head_sha"]!=head or
+                run["event"]!="pull_request" or run["status"]!="completed"):
+                return None
+        if old["run_attempt"]!=attempt or old["conclusion"] not in FAILURES or new["conclusion"]!="success":
+            return None
+        if type(old["workflow_id"]) is not int or old["workflow_id"]<=0 or old["workflow_id"]!=new["workflow_id"]:
+            return None
+        if datetime.fromisoformat(new["created_at"].replace("Z","+00:00"))<=datetime.fromisoformat(old["updated_at"].replace("Z","+00:00")):
+            return None
+        prs=old["pull_requests"]
+        if len(prs)!=1:
+            return None
+        number=prs[0]["number"]
+        if type(number) is not int or number<=0 or [p["number"] for p in new["pull_requests"]]!=[number]:
+            return None
+        pr=api.pr(repo,number)
+        if (pr["number"]!=number or pr["state"]!="open" or pr["draft"] is not False or
+            pr["head"]["sha"]!=expected_sha or pr["head"]["repo"]["full_name"]!=repo or
+            pr["base"]["repo"]["full_name"]!=repo or pr["base"]["ref"]!="main"):
+            return None
+        newer_attempt=new["run_attempt"]
+        if type(newer_attempt) is not int or newer_attempt<=0:
+            return None
+        jobs=api.jobs(repo,run_id,newer_attempt)
+        if not jobs or len(jobs)>MAX_JOBS:
+            return None
+        ids=set()
+        for job in jobs:
+            if (type(job["id"]) is not int or job["id"]<=0 or job["id"] in ids or
+                job["run_id"]!=run_id or job["run_attempt"]!=newer_attempt or
+                job["status"]!="completed" or job["conclusion"]!="success"):
+                return None
+            ids.add(job["id"])
+        if not set(required_jobs).issubset({job["name"] for job in jobs}):
+            return None
+        return {"observation":"replacement_run_succeeded","repository":repo,
+                "original_run_id":original_id,"original_attempt":attempt,"original_head_sha":sha,
+                "replacement_run_id":run_id,"replacement_attempt":newer_attempt,
+                "replacement_head_sha":expected_sha,"workflow_id":new["workflow_id"],"pr_number":number}
+    except Exception:
+        return None
