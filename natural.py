@@ -17,10 +17,18 @@ def is_natural(question):
     parts = question.strip().lower().split()
     return bool(parts and (parts[0] not in COMMANDS or len(parts)>2))
 
-def operational_intent(question):
+def operational_intent(question, repos=None):
     normalized = " ".join(question.lower().strip().rstrip(".!?").split())
-    if normalized in {"what is the status of my projects", "status of my projects", "how are my projects doing", "give me a project status update", "project status update", "what is the status of all my projects"}:
+    if normalized in {"what is the status of my projects", "status of my projects", "how are my projects doing", "give me a project status update", "project status update", "what is the status of all my projects", "status update", "give me a status update", "provide a status update", "please give me a status update", "give me an update on my projects", "how are all my projects doing"}:
         return "digest"
+    # Only exact, read-only templates with a known configured alias.
+    for alias in (repos or {}):
+        if not re.fullmatch(r"[a-z0-9_.-]+", alias):
+            continue
+        if normalized in {f"status of {alias}", f"status of project {alias}",
+                          f"give me a status update on {alias}", f"how is {alias} doing",
+                          f"what is the status of {alias}"}:
+            return "digest " + alias
     return None
 
 def project_evidence(question, path):
@@ -62,7 +70,7 @@ class NaturalRouter:
         if not self.gate.admit(body.get('trigger_id'),user) or not self.slots.acquire(blocking=False):
             return 'Intelligence busy or rate limited. Retry shortly.'
         try:
-            intent = operational_intent(question)
+            intent = operational_intent(question, self.repos)
             if intent:
                 progress('Retrieving GitHub intelligence')
                 return AttributedAnswer(self.report(intent, self.repos, self.token), 'Operational Intelligence')

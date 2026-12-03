@@ -25,6 +25,28 @@ class NaturalTests(unittest.TestCase):
         self.assertEqual(operational_intent(' STATUS OF MY PROJECTS? '),'digest')
         for q in ('-l status of my projects','status of my projects and delete them','status of project alpha'):
             self.assertIsNone(operational_intent(q))
+    def test_expanded_operational_intent(self):
+        from natural import operational_intent
+        repos = {'droidlab':'CodePhrex/DroidLab'}
+        for q in ('status update', 'Give me a status update!', 'please give me a status update'):
+            self.assertEqual(operational_intent(q,repos),'digest')
+        for q in ('status of project droidlab','How is DroidLab doing?','give me a status update on droidlab'):
+            self.assertEqual(operational_intent(q,repos),'digest droidlab')
+        for q in ('status of unknown','status of droidlab and delete it','status of my bank account'):
+            self.assertIsNone(operational_intent(q,repos))
+
+    def test_alias_status_bypasses_model(self):
+        with patch('natural.LocalIntelligence') as ai, patch('natural.configured_cloud') as cloud:
+            repos={'droidlab':'CodePhrex/DroidLab'}
+            report=AdmissionMock(return_value='droidlab: Latest workflow: success')
+            r=NaturalRouter('local','T',{'U'},repos,'token',report)
+            r.gate=AdmissionMock()
+            result=r.answer('Give me a status update on DroidLab',{'team_id':'T','user_id':'U'})
+            self.assertIn('success',result)
+            report.assert_called_once_with('digest droidlab',repos,'token')
+            ai.return_value.answer.assert_not_called()
+            cloud.return_value.answer.assert_not_called()
+
     def test_denial(self):
         with patch('natural.LocalIntelligence') as ai:
             r=NaturalRouter('local','T',{'U'},{},'token',None)
