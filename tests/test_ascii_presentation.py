@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import Mock
-from ascii_presentation import present, wrap_respond
+from ascii_presentation import present, wrap_respond, connect, _literal
 from command_reference import help_blocks
 
 class AsciiPresentationTests(unittest.TestCase):
@@ -26,7 +26,7 @@ class AsciiPresentationTests(unittest.TestCase):
         respond=Mock()
         wrap_respond(respond)(text="hello",response_type="ephemeral")
         self.assertEqual(respond.call_args.kwargs["response_type"],"ephemeral")
-        self.assertEqual(len(respond.call_args.kwargs["blocks"]),2)
+        self.assertIn("END OF TRANSMISSION", "\n".join(_literal(b) for b in respond.call_args.kwargs["blocks"]))
     def test_long_content_preserved(self):
         value="A"*10000
         result=present(dict(text=value))
@@ -55,3 +55,19 @@ class AsciiPresentationTests(unittest.TestCase):
         rendered=result["blocks"][1]["elements"][0]["elements"][0]["text"]
         for line in value.splitlines():
             self.assertIn(line,rendered)
+
+    def test_connected_console_idempotent(self):
+        payload=connect(dict(text="hello",response_type="ephemeral"))
+        self.assertEqual(connect(payload),payload)
+        self.assertEqual(payload["response_type"],"ephemeral")
+        self.assertIn("hello", "\n".join(_literal(b) for b in payload["blocks"]))
+
+    def test_connected_controls(self):
+        action={"type":"actions","elements":[{"type":"button","action_id":"open_repository_1"}]}
+        result=connect(dict(text="example",blocks=[action]))
+        self.assertIn(action,result["blocks"])
+        self.assertTrue(all(len(_literal(b))<=2800 for b in result["blocks"]))
+
+    def test_help_not_rewrapped(self):
+        payload=dict(text="help",blocks=help_blocks(),response_type="ephemeral")
+        self.assertEqual(connect(payload),payload)
