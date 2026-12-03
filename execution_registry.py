@@ -9,6 +9,7 @@ class ExecutionRegistry:
         self.capacity = capacity
         self.records = {}
         self.lock = Lock()
+        self.accepting = True
 
     def register(self, request_id, team, user, deadline_seconds=240):
         if not all(isinstance(x,str) and x and x != "*" for x in (request_id,team,user)):
@@ -16,6 +17,8 @@ class ExecutionRegistry:
         if not 1 <= deadline_seconds <= 900:
             raise ValueError("Invalid deadline")
         with self.lock:
+            if not self.accepting:
+                raise RuntimeError("Runtime shutting down")
             if request_id in self.records or len(self.records) >= self.capacity:
                 raise RuntimeError("Registry unavailable")
             now = monotonic()
@@ -55,3 +58,16 @@ class ExecutionRegistry:
     def owned(self, team, user):
         with self.lock:
             return [(key, dict(value)) for key,value in self.records.items() if (value["team"],value["user"]) == (team,user)]
+
+    def begin_shutdown(self):
+        """Atomically refuse new admissions and request cooperative cancellation."""
+        with self.lock:
+            self.accepting = False
+            for record in self.records.values():
+                if record["state"] in ("queued","executing","generating"):
+                    record["cancel_requested"] = True
+
+    def active_count(self):
+        with self.lock:
+            return sum(r["state"] in ("queued","executing","generating")
+                       for r in self.records.values())
