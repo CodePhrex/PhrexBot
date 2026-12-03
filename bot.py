@@ -230,6 +230,8 @@ def main(shutdown_requested=None):
     model = os.getenv("PHREX_OLLAMA_MODEL", "").strip()
     administrators = {u.strip() for u in os.getenv("PHREX_ADMIN_USERS", "").split(",") if u.strip() and u.strip() != "*"}
     router = NaturalRouter(model, team, administrators, repos, token, report) if model and administrators else None
+    from app_home import register_home
+    register_home(app, team, users, administrators)
     if model and administrators:
         from conversation import register_conversation
         register_conversation(app, team, administrators, model)
