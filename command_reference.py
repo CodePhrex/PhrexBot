@@ -3,20 +3,38 @@ import json
 
 GROUPS = json.loads("[[\"Project intelligence\",[[\"status [project]\",\"Open PR presence and repository navigation.\",\"status\",\"Projects reported; open PRs present; repository links.\"],[\"builds [project]\",\"Latest workflow status or conclusion.\",\"builds\",\"Project: success / in_progress / unavailable.\"],[\"progress [project]\",\"Latest returned commit.\",\"progress\",\"Project: Latest commit abc1234.\"],[\"digest [project]\",\"Workflow and PR overview.\",\"digest\",\"Latest workflow: success; no open PRs.\"],[\"alerts [project]\",\"Failures among latest 10 completed workflows.\",\"alerts\",\"Failed/action-required runs; investigation links.\"],[\"approvals [project]\",\"First 10 open PRs, excluding drafts; not a mergeability verdict.\",\"approvals\",\"PR #42 (1 requested reviewers/teams).\"],[\"security [project]\",\"Up to 10 open Dependabot alerts, subject to permissions.\",\"security\",\"Open alerts: 2; high: 1, low: 1.\"],[\"tasks\",\"Read configured local task snapshot, not live task telemetry.\",\"tasks\",\"Snapshot timestamp; task names and status; stale warning if applicable.\"],[\"dashboard\",\"Administrator: executive project and task overview.\",\"dashboard\",\"Executive intelligence sections and repository links.\"]]],[\"Execution controls\",[[\"queue\",\"Your queued requests.\",\"queue\",\"Request ID; queued; elapsed seconds.\"],[\"executing\",\"Your active or generating requests.\",\"executing\",\"Request ID; executing; elapsed seconds.\"],[\"health\",\"Your request health; administrators receive production health.\",\"health\",\"Handler responsive; or production health sections.\"],[\"cancel <ID>\",\"Request cancellation of your own execution at a checkpoint.\",\"cancel abc123def456\",\"Cancellation requested or request unavailable.\"],[\"retry <ID>\",\"Administrator: retry an eligible owned request.\",\"retry abc123def456\",\"New execution progress or Retry unavailable.\"],[\"health inference\",\"Administrator: start local inference diagnostic.\",\"health inference\",\"Diagnostic started; reference ID.\"],[\"health inference result\",\"Administrator: retrieve your latest diagnostic in this runtime.\",\"health inference result\",\"Running, completed diagnostic, or no result.\"]]],[\"History and performance\",[[\"history\",\"Your latest 20 retained executions.\",\"history\",\"ID; UTC timestamp; outcome; queue and execution seconds.\"],[\"metrics [days]\",\"Your execution statistics; default 7, range 1–30.\",\"metrics 14\",\"Recorded executions; outcomes; completion rate; latency.\"],[\"diagnostics [days]\",\"Your metrics, failure codes and heuristic guidance; 1–30 days, default 7.\",\"diagnostics 7\",\"Failure codes; admission observations; guidance.\"],[\"performance [days]\",\"Your metrics and heuristic recommendations; 1–30 days, default 7.\",\"performance 30\",\"Completion rate; latency percentiles; recommendations.\"]]],[\"Provider intelligence — administrator\",[[\"providers\",\"Configured intelligence providers and runtime order.\",\"providers\",\"Configuration; supported providers; Neural Core.\"],[\"providers health\",\"Configuration and circuit state; not a live readiness probe.\",\"providers health\",\"Provider circuits and configuration.\"],[\"providers quota\",\"Local reservation estimates and recorded token usage; not billing data.\",\"providers quota\",\"Remaining requests and reserved-token capacity.\"],[\"providers metrics\",\"Seven-day historical provider performance.\",\"providers metrics\",\"Completed/attempted; median and p95 latency.\"],[\"providers timing\",\"Recorded inference timing observations.\",\"providers timing\",\"Timing report or observations unavailable.\"],[\"providers benchmark\",\"Send one public greeting per eligible configured cloud provider; may consume quota.\",\"providers benchmark\",\"Provider: response generated; elapsed milliseconds.\"],[\"providers dashboard\",\"Unified provider, quota, timing and feature status.\",\"providers dashboard\",\"Unified Intelligence Dashboard sections.\"]]],[\"Conversational intelligence\",[[\"<question>\",\"Administrator: ask a natural-language question; configured inference required.\",\"Give me a project status update\",\"Evidence-based response or availability notice.\"],[\"hello / hi / hey / thanks / thank you\",\"Administrator: instant greeting or acknowledgment; use one phrase.\",\"hello\",\"Hello. Systems online. Ready to assist.\"],[\"help\",\"Display this command reference; empty command also works.\",\"help\",\"Categorized command guide.\"]]]]")
 
+from textwrap import wrap
+from html import escape
+
 INTRO = "PHREX | Command Reference\nAll commands require workspace authorization. Administrator commands require additional access. [project] is an optional configured alias; omit it for all configured projects. [days] is optional. Use the full 12-character request ID for cancel/retry. Outputs below are illustrative; actual data and availability vary."
+WIDTH = 68
+
+def panel(title, lines):
+    border = "+" + "-" * WIDTH + "+"
+    result = [border]
+    for line in [title, None, *lines]:
+        if line is None:
+            result.append(border)
+        else:
+            for part in wrap(line, width=WIDTH-2, break_long_words=True, break_on_hyphens=False) or [""]:
+                result.append("| " + part.ljust(WIDTH-2) + " |")
+    return "\n".join(result + [border])
 
 def entry(row):
     syntax, purpose, example, output = row
     return f"/phrex {syntax}\nUse: {purpose}\nExample: /phrex {example}\nExpected: {output}"
 
+def panels():
+    yield panel("CODEPHREX | PHREX COMMAND CENTER", [
+        "https://codephrex.com", f"{sum(len(rows) for _, rows in GROUPS)} command entries",
+        *INTRO.splitlines()])
+    for title, rows in GROUPS:
+        # One command per panel avoids Slack section limits on large categories.
+        for i, row in enumerate(rows, 1):
+            yield panel(f"{title} [{i}/{len(rows)}]", entry(row).splitlines())
+
 def help_text():
-    return INTRO + "\n\n" + "\n\n".join(title + "\n" + "\n\n".join(map(entry, rows)) for title, rows in GROUPS)
+    return "\n\n".join(panels())
 
 def help_blocks():
-    result = [{"type":"header","text":{"type":"plain_text","text":"PHREX | Command Reference"}}, {"type":"section","text":{"type":"plain_text","text":INTRO.split("\\n",1)[-1]}}]
-    for title, rows in GROUPS:
-        result.append({"type":"divider"})
-        result.append({"type":"header","text":{"type":"plain_text","text":title}})
-        for row in rows:
-            result.append({"type":"section","text":{"type":"plain_text","text":entry(row)}})
-    return result
+    return [{"type":"section","text":{"type":"mrkdwn","text":"```\n"+escape(p,quote=False)+"\n```","verbatim":True}} for p in panels()]
