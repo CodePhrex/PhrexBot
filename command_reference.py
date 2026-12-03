@@ -5,6 +5,7 @@ GROUPS = json.loads("[[\"Project intelligence\",[[\"status [project]\",\"Open PR
 
 from textwrap import wrap
 from html import escape
+from circuit_presentation import console, module
 
 INTRO = "PHREX | Command Reference\nAll commands require workspace authorization. Administrator commands require additional access. [project] is an optional configured alias; omit it for all configured projects. [days] is optional. Use the full 12-character request ID for cancel/retry. Outputs below are illustrative; actual data and availability vary."
 WIDTH = 68
@@ -37,4 +38,14 @@ def help_text():
     return "\n\n".join(panels())
 
 def help_blocks():
-    return [{"type":"section","text":{"type":"mrkdwn","text":"```\n"+escape(p,quote=False)+"\n```","verbatim":True}} for p in panels()]
+    sections=[module("COMMAND REFERENCE", [
+        f"{sum(len(rows) for _,rows in GROUPS)} command entries",
+        *[line for paragraph in INTRO.splitlines()
+          for line in wrap(paragraph,width=WIDTH-2,break_long_words=False)]])]
+    for title, rows in GROUPS:
+        for i, item in enumerate(rows,1):
+            sections.append(module(f"{title} [{i}/{len(rows)}]",
+                [line for paragraph in entry(item).splitlines()
+                 for line in wrap(paragraph,width=WIDTH-2,break_long_words=False,break_on_hyphens=False)]))
+    return [{"type":"rich_text","elements":[{"type":"rich_text_preformatted",
+        "elements":[{"type":"text","text":p}]}]} for p in console(sections)]

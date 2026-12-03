@@ -21,13 +21,18 @@ class CommandReferenceTests(unittest.TestCase):
     def test_slack_limits(self):
         blocks=help_blocks()
         self.assertLessEqual(len(blocks),50)
-        self.assertEqual(len(blocks),1+sum(len(rows) for _,rows in GROUPS))
-        for block,p in zip(blocks,panels()):
-            self.assertEqual(block["type"],"section")
-            self.assertEqual(block["text"]["type"],"mrkdwn")
-            self.assertTrue(block["text"]["verbatim"])
-            self.assertLessEqual(len(block["text"]["text"]),3000)
-            self.assertEqual(unescape(block["text"]["text"]),"```\n"+p+"\n```")
+        chunks=[]
+        for block in blocks:
+            self.assertEqual(block["type"],"rich_text")
+            text=block["elements"][0]["elements"][0]["text"]
+            self.assertLessEqual(len(text),2800)
+            chunks.append(text)
+        joined="\n".join(chunks)
+        self.assertIn("END OF TRANSMISSION",joined)
+        for title,rows in GROUPS:
+            for syntax,purpose,example,output in rows:
+                self.assertIn("/phrex "+syntax,joined)
+        self.assertIn("https://codephrex.com",joined)
 
     def test_ascii_panel_alignment(self):
         for p in panels():

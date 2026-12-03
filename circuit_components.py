@@ -37,3 +37,19 @@ def intelligence_diagram():
         "      +---------+                 +---------+",
         "          Availability reported separately.",
     ]
+
+def execution_timeline(stage, reference):
+    """Only claim stages actually observed; later stages are not confirmed."""
+    import re
+    if not isinstance(reference,str) or not re.fullmatch(r"[a-f0-9]{4}",reference):
+        raise ValueError("invalid reference")
+    if not isinstance(stage,str) or not stage.strip():
+        raise ValueError("invalid stage")
+    return ["[+] REQUEST RECEIVED",
+            " |",
+            "[>] PROCESSING",
+            "     "+stage,
+            " |",
+            "[ ] RESPONSE DELIVERY (not yet confirmed)",
+            "",
+            "REF: "+reference.upper()+" | DELIVERY: PRIVATE"]
