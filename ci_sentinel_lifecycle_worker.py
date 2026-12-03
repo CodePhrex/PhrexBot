@@ -26,6 +26,10 @@ def reconcile(path):
                 THEN 'regression_passed' ELSE 'unverified' END
                 FROM ci_candidate_validation v JOIN ci_incidents i USING({key})
                 JOIN ci_repair r USING({key}) WHERE r.state='dispatched'""")
+        if "ci_replacement_evidence" in tables:
+            queries.append(f"""SELECT DISTINCT v.repository,v.run_id,v.attempt,v.head_sha,
+                'replacement_observed' AS event
+                FROM ci_replacement_evidence v JOIN ci_incidents i USING({key})""")
         added=0
         for query in queries:
             # Explicit column aliases avoid SQLite subquery alias-list portability issues.
