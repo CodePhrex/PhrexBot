@@ -51,6 +51,15 @@ class GhEvidence:
             raise ValueError("incomplete candidate evidence")
         return rows
 
+    def commit_prs(self, repo, sha):
+        if not isinstance(sha,str) or not SHA.fullmatch(sha):
+            raise ValueError("commit identity")
+        rows=self._get(repo,f"commits/{sha}/pulls?per_page=20")
+        # The transport does not expose pagination headers; reject a full page.
+        if not isinstance(rows,list) or len(rows)>=20:
+            raise ValueError("incomplete PR associations")
+        return rows
+
     def pr(self, repo, number):
         return self._get(repo, f"pulls/{number}")
 
