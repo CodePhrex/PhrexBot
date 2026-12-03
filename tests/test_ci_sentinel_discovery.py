@@ -49,3 +49,15 @@ class DiscoveryTests(unittest.TestCase):
         self.api.main_sha.return_value="b"*40
         self.assertEqual(discover(self.item,self.api),[dict(run_id=101,expected_sha="b"*40)])
         self.api.pr.assert_not_called()
+
+    def test_recovered_prs(self):
+        self.old["pull_requests"]=[]
+        self.new["pull_requests"]=[]
+        self.api.commit_prs.return_value=[{"number":7}]
+        self.assertEqual(discover(self.item,self.api),[dict(run_id=101,expected_sha="b"*40)])
+
+    def test_ambiguous_recovered_pr(self):
+        self.old["pull_requests"]=[]
+        self.api.commit_prs.return_value=[{"number":7},{"number":8}]
+        self.assertEqual(discover(self.item,self.api),[])
+        self.api.successful_runs.assert_not_called()
