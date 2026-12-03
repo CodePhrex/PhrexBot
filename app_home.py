@@ -31,3 +31,29 @@ def build_home(*, team, expected_team, user, administrators):
         "No live metrics displayed.",
     ])+"\n"+spine()+"\n"+footer()))
     return {"type":"home","blocks":blocks}
+
+def register_home(app, team, users, administrators):
+    """Publish only the static Home template to an authorized opening user."""
+    def handle(body, client, logger):
+        event = body.get("event")
+        if not isinstance(event, dict) or body.get("team_id") != team or not team:
+            return
+        user = event.get("user")
+        if (event.get("type") != "app_home_opened" or event.get("tab") != "home"
+                or not isinstance(user, str) or not user or user == "*"
+                or user not in users or event.get("bot_id") or event.get("subtype")):
+            return
+        try:
+            view = build_home(team=body["team_id"], expected_team=team,
+                              user=user, administrators=administrators)
+            result = client.views_publish(user_id=user, view=view)
+            if not result.get("ok"):
+                logger.warning("Phrex Home publication unavailable")
+        except Exception:
+            logger.warning("Phrex Home publication unavailable")
+    app.event("app_home_opened")(handle)
+
+    def acknowledge_link(ack):
+        ack()
+    app.action("home_github")(acknowledge_link)
+    app.action("home_slack_help")(acknowledge_link)
