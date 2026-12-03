@@ -73,6 +73,17 @@ def status_summary(lines):
         {"type": "plain_text", "text": f"No open PRs\n{counts['clear']}"},
         {"type": "plain_text", "text": f"Other / unavailable\n{counts['unknown']}"}]}
 
+def digest_circuit(output):
+    """Frame the digest while preserving native repository navigation and metadata."""
+    from circuit_presentation import masthead, module, spine, footer
+    from ascii_presentation import literal_block
+    if len(output)+1 > 50:
+        return digest_circuit(output) if command == 'digest' else output
+    return [literal_block(masthead()+"\n"+spine()+"\n"+module("EXECUTIVE DIGEST",[
+        "Repository workflow and pull request snapshot",
+        "Results reflect returned data, not overall project health.",
+    ])), *output, literal_block(spine()+"\n"+footer())] if len(output)+2 <= 50 else output
+
 def blocks(text, command='help'):
     heading, classification = template_for(command)
     output = [{"type": "header", "text": {"type": "plain_text", "text": heading}}]
