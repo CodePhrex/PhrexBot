@@ -112,3 +112,57 @@ class LifecycleOutboxTests(unittest.TestCase):
         self.assertEqual(self.q.dispatch_one(send),"sent")
         self.assertNotIn("Repair authorization denied",send.call_args.args[1])
         self.assertIn("Not recorded / unverified",send.call_args.args[1])
+
+    def test_historical_context_in_blocked_notification(self):
+        from ci_sentinel_history import HistoricalEvidence
+        from ci_sentinel_replacement_ledger import ReplacementEvidence
+        HistoricalEvidence(self.path)
+        ReplacementEvidence(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_historical_evidence VALUES(?,?,?,?,?,?,?)",
+                (*self.key,"newer_attempt_succeeded",2,"2026-01-02"))
+            db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (*self.key,124,1,"b"*40,9,7,"2026-01-03"))
+        self.q.enqueue(*self.key,"blocked")
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        self.assertEqual(self.q.dispatch_one(send),"sent")
+        body=send.call_args.args[1]
+        self.assertIn("Newer attempt succeeded (attempt 2)",body)
+        self.assertIn("https://github.com/CodePhrex/PhrexBot/actions/runs/124",body)
+        self.assertIn("do not establish Sentinel causation",body)
+        self.assertEqual(self.q.dispatch_one(send),"idle")
+
+    def test_invalid_historical_context_not_rendered(self):
+        from ci_sentinel_history import HistoricalEvidence
+        from ci_sentinel_replacement_ledger import ReplacementEvidence
+        HistoricalEvidence(self.path)
+        ReplacementEvidence(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_historical_evidence VALUES(?,?,?,?,?,?,?)",
+                (*self.key,"SECRET_RAW_LOG",2,"2026-01-02"))
+            db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (*self.key,124,1,"<!channel>",9,7,"2026-01-03"))
+        self.q.enqueue(*self.key,"blocked")
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        self.assertEqual(self.q.dispatch_one(send),"sent")
+        body=send.call_args.args[1]
+        self.assertNotIn("SECRET_RAW_LOG",body)
+        self.assertNotIn("<!channel>",body)
+        self.assertNotIn("Recorded successful replacement",body)
+
+    def test_other_attempt_history_not_rendered(self):
+        from ci_sentinel_history import HistoricalEvidence
+        from ci_sentinel_replacement_ledger import ReplacementEvidence
+        HistoricalEvidence(self.path)
+        ReplacementEvidence(self.path)
+        other=(self.key[0],self.key[1],2,self.key[3])
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_historical_evidence VALUES(?,?,?,?,?,?,?)",
+                (*other,"newer_attempt_succeeded",3,"2026-01-02"))
+            db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (*other,124,1,"b"*40,9,7,"2026-01-03"))
+        self.q.enqueue(*self.key,"blocked")
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        self.assertEqual(self.q.dispatch_one(send),"sent")
+        self.assertNotIn("Newer attempt succeeded",send.call_args.args[1])
+        self.assertNotIn("Recorded successful replacement",send.call_args.args[1])
