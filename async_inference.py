@@ -52,7 +52,12 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
                     return
                 remaining -= 1
                 try:
-                    respond(text=f':phrex-pending: *Processing* | {stage} | Ref `{request_id[-4:]}`', response_type='ephemeral')
+                    from circuit_components import execution_timeline
+                    from circuit_presentation import module, console
+                    from ascii_presentation import literal_block
+                    panels=console([module("01 // EXECUTION PIPELINE",execution_timeline(stage,request_id[-4:]))])
+                    respond(text=f'Processing | {stage} | Ref {request_id[-4:]}',
+                            blocks=[literal_block(p) for p in panels],response_type='ephemeral')
                 except Exception:
                     audit.warning('natural progress delivery unavailable')
         outcome = 'failed'
