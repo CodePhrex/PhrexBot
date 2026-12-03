@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from ci_sentinel import REPOSITORIES
+from ci_sentinel_diagnostics import SHA
 from ci_sentinel_lifecycle import REASON_LABELS, CLASSIFICATION_LABELS
 
 def snapshot(path):
@@ -55,6 +56,22 @@ def snapshot(path):
             if not valid:
                 row["historical_observation"]="unverified" if observation is not None else None
                 row["historical_attempt"]=None
+            row["replacement_evidence"]=None
+            if "ci_replacement_evidence" in tables:
+                replacement=db.execute("""SELECT replacement_run_id,replacement_attempt,replacement_head_sha,
+                    workflow_id,pr_number FROM ci_replacement_evidence
+                    WHERE repository=? AND run_id=? AND attempt=? AND head_sha=?
+                    ORDER BY checked_at DESC,replacement_run_id DESC,replacement_attempt DESC,
+                    replacement_head_sha DESC LIMIT 1""",
+                    tuple(row[k] for k in ("repository","run_id","attempt","head_sha"))).fetchone()
+                if replacement is not None:
+                    evidence=dict(replacement)
+                    if (all(type(evidence[k]) is int and evidence[k]>0 for k in
+                            ("replacement_run_id","replacement_attempt","workflow_id","pr_number"))
+                        and evidence["replacement_run_id"]!=row["run_id"]
+                        and isinstance(evidence["replacement_head_sha"],str)
+                        and SHA.fullmatch(evidence["replacement_head_sha"])):
+                        row["replacement_evidence"]=evidence
             row["decision_reason"]=REASON_LABELS.get(row["decision_reason"])
             row["failure_classification"]=CLASSIFICATION_LABELS.get(row["failure_classification"])
         return {"incidents":[r for r in rows[:200] if r["repository"] in REPOSITORIES],
