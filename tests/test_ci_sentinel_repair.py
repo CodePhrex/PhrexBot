@@ -46,6 +46,40 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(self.dispatch(),"stale")
         self.send.assert_not_called()
 
+    def test_persistent_authorization_reason(self):
+        self.authorize.return_value=False
+        self.assertEqual(self.dispatch(),"blocked")
+        RepairQueue(self.path)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT decision_reason,failure_classification FROM ci_repair").fetchone(),
+                             ("authorization_denied","test_failure"))
+        self.send.assert_not_called()
+
+    def test_diagnostic_reason(self):
+        self.diag.return_value={"state":"blocked","reason":"unsupported_event"}
+        self.assertEqual(self.dispatch(),"blocked")
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT decision_reason FROM ci_repair").fetchone()[0],"unsupported_event")
+
+    def test_untrusted_reason_not_saved(self):
+        self.diag.return_value={"state":"blocked","reason":"arbitrary log text"}
+        self.assertEqual(self.dispatch(),"blocked")
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT decision_reason FROM ci_repair").fetchone()[0],"diagnostic_unverified")
+
+    def test_legacy_schema_migration(self):
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("DROP TABLE ci_repair")
+            db.execute("""CREATE TABLE ci_repair(repository TEXT,run_id INTEGER,attempt INTEGER,head_sha TEXT,state TEXT,
+                tries INTEGER,next_at REAL,lease_until REAL,token TEXT,receipt TEXT,
+                PRIMARY KEY(repository,run_id,attempt,head_sha))""")
+            db.execute("INSERT INTO ci_repair VALUES(?,?,?,?,?,?,?,?,?,?)",(REPO,123,1,SHA,"blocked",1,0,0,None,None))
+        RepairQueue(self.path)
+        RepairQueue(self.path)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state,decision_reason,failure_classification FROM ci_repair").fetchone(),
+                             ("blocked",None,None))
+
     def test_restart_dedup(self):
         self.assertEqual(self.dispatch(),"dispatched")
         self.q=RepairQueue(self.path,lambda:self.now)
