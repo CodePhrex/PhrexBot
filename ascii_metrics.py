@@ -1,5 +1,6 @@
 """Presentation-only metrics; never infer health or modify source values."""
 import re
+from circuit_components import gauge
 
 RESOURCE=re.compile(r"^(CPU|Memory|Storage): ([0-9]+(?:\.[0-9]+)?)%$")
 FIELD=re.compile(r"^([A-Za-z][A-Za-z0-9 /_-]{0,29}): (.+)$")
@@ -11,8 +12,7 @@ def metric_lines(value):
     for line in lines:
         match=RESOURCE.fullmatch(line)
         if match and 0<=float(match[2])<=100:
-            filled=int(float(match[2])*20/100)
-            result.append(f"{match[1]:<30}: [{ '#' * filled + '-' * (20-filled)}] {match[2]}%")
+            result.append(f"{match[1]:<30}: {gauge(float(match[2]))} {match[2]}%")
             continue
         match=FIELD.fullmatch(line)
         if match and line.isascii():
