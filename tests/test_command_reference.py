@@ -1,5 +1,6 @@
 import unittest
-from command_reference import GROUPS, help_text, help_blocks
+from html import unescape
+from command_reference import GROUPS, help_text, help_blocks, panels, WIDTH
 from bot import HELP
 
 class CommandReferenceTests(unittest.TestCase):
@@ -11,15 +12,26 @@ class CommandReferenceTests(unittest.TestCase):
             for syntax, purpose, example, output in rows:
                 self.assertIn('/phrex ' + syntax, text)
                 self.assertIn('Example: /phrex ' + example, text)
-                self.assertIn('Expected: ' + output, text)
+                for value in (purpose, output):
+                    normalized=" ".join(line[2:-2].strip() for p in panels() for line in p.splitlines() if line.startswith("| "))
+                    self.assertIn(value, normalized)
         self.assertIn('/phrex providers benchmark', text)
         self.assertIn('12-character', text)
 
     def test_slack_limits(self):
-        blocks = help_blocks()
-        self.assertLessEqual(len(blocks), 50)
-        self.assertEqual(sum(b['type']=='section' for b in blocks), 1 + sum(len(rows) for _, rows in GROUPS))
-        for block in blocks:
-            if 'text' in block:
-                self.assertEqual(block['text']['type'], 'plain_text')
-                self.assertLessEqual(len(block['text']['text']), 150 if block['type']=='header' else 3000)
+        blocks=help_blocks()
+        self.assertLessEqual(len(blocks),50)
+        self.assertEqual(len(blocks),1+sum(len(rows) for _,rows in GROUPS))
+        for block,p in zip(blocks,panels()):
+            self.assertEqual(block["type"],"section")
+            self.assertEqual(block["text"]["type"],"mrkdwn")
+            self.assertTrue(block["text"]["verbatim"])
+            self.assertLessEqual(len(block["text"]["text"]),3000)
+            self.assertEqual(unescape(block["text"]["text"]),"```\n"+p+"\n```")
+
+    def test_ascii_panel_alignment(self):
+        for p in panels():
+            for line in p.splitlines():
+                self.assertEqual(len(line),WIDTH+2)
+                self.assertIn(line[0],"+|")
+                self.assertEqual(line[0],line[-1])
