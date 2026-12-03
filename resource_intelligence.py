@@ -66,7 +66,8 @@ def start_resource_monitor(client, team, audit):
                         return
                     # Consume before posting: ambiguous failures must not replay immediately.
                     monitor.consume(name, level, now)
-                    client.chat_postMessage(channel=channel, text=f"PHREX | RESOURCE {level.upper()}: {name} {value:.1f}%", mrkdwn=False, unfurl_links=False, unfurl_media=False)
+                    from ascii_presentation import connect
+                    client.chat_postMessage(**connect(dict(channel=channel, text=f"PHREX | RESOURCE {level.upper()}: {name} {value:.1f}%", mrkdwn=False, unfurl_links=False, unfurl_media=False)))
             except Exception:
                 audit.warning("Resource monitoring sample or delivery unavailable")
     threading.Thread(target=run, name="phrex-resource-monitor", daemon=True).start()
