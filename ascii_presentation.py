@@ -72,7 +72,14 @@ def present(payload):
         elif len(blocks)<50:
             result["blocks"]=[brand_block(),*blocks]
     else:
-        body=ascii_blocks(result.get("text"))
+        value=result.get("text")
+        title = {
+            "Not authorized.": "ACCESS DENIED",
+            "Administrator access required.": "ACCESS DENIED",
+            "Retry unavailable.": "REQUEST UNAVAILABLE",
+            "Conversational intelligence is not configured.": "CONFIGURATION REQUIRED",
+        }.get(value, "RESPONSE") if isinstance(value,str) else "RESPONSE"
+        body=ascii_blocks(value,title)
         if body and len(body)<50:
             result["blocks"]=[brand_block(),*body]
     return result
