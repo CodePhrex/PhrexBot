@@ -29,6 +29,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIsNone(row["failure_classification"])
         self.assertIsNone(row["historical_observation"])
         self.assertIsNone(row["historical_attempt"])
+        self.assertIsNone(row["replacement_evidence"])
 
     def test_joined_state_excludes_receipts(self):
         outbox=SlackOutbox(self.path)
@@ -120,6 +121,35 @@ class DashboardTests(unittest.TestCase):
             db.execute("INSERT INTO ci_historical_evidence VALUES(?,?,?,?,?,?,?)",
                        (self.key[0],self.key[1],2,self.key[3],"newer_attempt_succeeded",3,"2026-01-02"))
         self.assertIsNone(snapshot(self.path)["incidents"][0]["historical_observation"])
+
+    def test_replacement_evidence_no_duplicate_incidents(self):
+        from ci_sentinel_replacement_ledger import ReplacementEvidence
+        ReplacementEvidence(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.executemany("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
+                [(*self.key,124,1,"b"*40,9,7,"2026-01-02"),
+                 (*self.key,125,1,"c"*40,9,7,"2026-01-03")])
+        rows=snapshot(self.path)["incidents"]
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["replacement_evidence"]["replacement_run_id"],125)
+        self.assertIsNone(rows[0]["r_state"])
+        self.assertEqual(rows[0]["conclusion"],"failure")
+
+    def test_replacement_evidence_other_attempt_not_joined(self):
+        from ci_sentinel_replacement_ledger import ReplacementEvidence
+        ReplacementEvidence(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (self.key[0],self.key[1],2,self.key[3],124,1,"b"*40,9,7,"2026-01-02"))
+        self.assertIsNone(snapshot(self.path)["incidents"][0]["replacement_evidence"])
+
+    def test_invalid_replacement_evidence_masked(self):
+        from ci_sentinel_replacement_ledger import ReplacementEvidence
+        ReplacementEvidence(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (*self.key,124,1,"SECRET_RAW_LOG",9,7,"2026-01-02"))
+        self.assertIsNone(snapshot(self.path)["incidents"][0]["replacement_evidence"])
 
     def test_missing_database_not_created(self):
         path=self.path.parent/"missing.db"
