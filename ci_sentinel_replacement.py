@@ -52,6 +52,12 @@ def verify_replacement(item, api, run_id, expected_sha, required_jobs):
                 pr["head"]["sha"]!=expected_sha or pr["head"]["repo"]["full_name"]!=repo or
                 pr["base"]["repo"]["full_name"]!=repo or pr["base"]["ref"]!="main"):
                 return None
+            if pr["state"]=="closed":
+                merge_sha=pr.get("merge_commit_sha")
+                if not isinstance(merge_sha,str) or not SHA.fullmatch(merge_sha) or not pr.get("merged_at"):
+                    return None
+                if api.is_ancestor(repo,merge_sha,api.main_sha(repo)) is not True:
+                    return None
             if old["event"]=="push":
                 branch=old["head_branch"]
                 if not isinstance(branch,str) or not branch or branch=="main" or new["head_branch"]!=branch or pr["head"]["ref"]!=branch or sha==expected_sha:
