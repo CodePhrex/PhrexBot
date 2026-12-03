@@ -8,13 +8,15 @@ class ReplacementTests(unittest.TestCase):
         self.repo="CodePhrex/PhrexBot"
         self.item=dict(repository=self.repo,run_id=100,attempt=1,head_sha="a"*40)
         common=dict(repository={"full_name":self.repo},head_repository={"full_name":self.repo},
-                    event="pull_request",status="completed",workflow_id=9,pull_requests=[{"number":7}],run_attempt=1)
+                    event="pull_request",head_branch="feature",status="completed",workflow_id=9,pull_requests=[{"number":7}],run_attempt=1)
         self.old=dict(deepcopy(common),id=100,head_sha="a"*40,conclusion="failure",updated_at="2026-01-01T00:00:00Z")
         self.new=dict(deepcopy(common),id=101,head_sha="b"*40,conclusion="success",created_at="2026-01-02T00:00:00Z")
         self.api=Mock()
         self.api.run.side_effect=lambda repo,rid:{100:self.old,101:self.new}[rid]
-        self.pr=dict(number=7,state="open",draft=False,head={"sha":"b"*40,"repo":{"full_name":self.repo}},base={"ref":"main","repo":{"full_name":self.repo}})
+        self.pr=dict(number=7,state="open",draft=False,head={"sha":"b"*40,"ref":"feature","repo":{"full_name":self.repo}},base={"ref":"main","repo":{"full_name":self.repo}})
         self.api.pr.return_value=self.pr
+        self.api.is_ancestor.return_value=True
+        self.api.commit_prs.return_value=[]
         self.job=dict(id=1,run_id=101,run_attempt=1,status="completed",conclusion="success",name="test")
         self.api.jobs.return_value=[self.job]
     def verify(self):
@@ -132,6 +134,23 @@ class ReplacementTests(unittest.TestCase):
         self.feature_push()
         self.pr.update(state="closed",merged=True,merged_at="2026-01-03T00:00:00Z",merge_commit_sha="c"*40)
         self.api.main_sha.return_value="d"*40
+        self.api.is_ancestor.return_value=False
+        self.assertIsNone(self.verify())
+
+    def test_recovered_associations(self):
+        self.feature_push()
+        self.old["pull_requests"]=[]
+        self.new["pull_requests"]=[]
+        self.api.commit_prs.return_value=[{"number":7}]
+        self.assertEqual(self.verify()["pr_number"],7)
+
+    def test_ambiguous_recovered_association(self):
+        self.old["pull_requests"]=[]
+        self.api.commit_prs.return_value=[{"number":7},{"number":8}]
+        self.assertIsNone(self.verify())
+
+    def test_main_divergent_rejected(self):
+        self.main_push()
         self.api.is_ancestor.return_value=False
         self.assertIsNone(self.verify())
 
