@@ -7,11 +7,11 @@ class CircuitIntelligenceTests(unittest.TestCase):
         answer="a"*12000
         original=final_payload(answer,"ac36185005fd",1.2)
         payload=circuit_final_payload(answer,"ac36185005fd",1.2)
-        self.assertEqual(payload["blocks"][1:-1],original["blocks"])
+        self.assertEqual(payload["blocks"][1:-2]+payload["blocks"][-1:],original["blocks"])
         self.assertEqual(payload["text"],answer)
         self.assertEqual(payload["response_type"],"ephemeral")
         self.assertIn("INTELLIGENCE RESPONSE",_literal(payload["blocks"][0]))
-        self.assertIn("END OF TRANSMISSION",_literal(payload["blocks"][-1]))
+        self.assertIn("END OF TRANSMISSION",_literal(payload["blocks"][-2]))
         self.assertEqual(connect(payload),payload)
         self.assertLessEqual(len(payload["blocks"]),50)
 
