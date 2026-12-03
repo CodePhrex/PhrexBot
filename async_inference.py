@@ -10,7 +10,7 @@ from execution_registry import ExecutionRegistry
 registry = ExecutionRegistry()
 from retry_policy import RetryPolicy
 retry_policy = RetryPolicy()
-from private_presentation import final_payload
+from private_presentation import circuit_final_payload as final_payload
 from execution_deadline import check_deadline, ExecutionCancelled
 from execution_telemetry import record_execution
 from queue_analytics import admissions

@@ -11,3 +11,20 @@ def final_payload(answer, request_id, elapsed):
         blocks = [header(f"{BRAND} | {tier}"), divider(), *blocks, divider()]
     blocks.append(context(f"{prefix}Ref {request_id[-4:]} | Elapsed: {elapsed:.1f}s"))
     return {"text": answer, "blocks": blocks, "response_type": "ephemeral"}
+
+def circuit_final_payload(answer, request_id, elapsed):
+    """Preserve the full native answer and private metadata inside a Circuit envelope."""
+    from circuit_presentation import masthead, module, spine, footer
+    from ascii_presentation import literal_block
+    payload = final_payload(answer, request_id, elapsed)
+    native = payload["blocks"]
+    if len(native) + 2 <= 50:
+        payload["blocks"] = [
+            literal_block(masthead()+"\n"+spine()+"\n"+module("INTELLIGENCE RESPONSE",[
+                "Response content follows.",
+            ])),
+            *native[:-1],
+            literal_block(spine()+"\n"+footer()),
+            native[-1],
+        ]
+    return payload
