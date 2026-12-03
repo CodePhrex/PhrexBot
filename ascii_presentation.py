@@ -21,8 +21,7 @@ def ascii_blocks(value, title="RESPONSE"):
     pending=[]
     size=len(prefix)+len(border)
     for line in value.split("\n"):
-        # Preserve literal content; wrap only long ASCII log records.
-        # Other responses may contain code or URLs that must not be reflowed.
+        # Long or non-ASCII lines remain literal, with no misleading right border.
         if len(line)<=WIDTH-2 and line.isascii() and "\t" not in line:
             row="| "+line.ljust(WIDTH-2)+" |"
         else:
@@ -139,3 +138,14 @@ def connect(payload):
     if len(output)<=50:
         return dict(result,blocks=output)
     return result
+
+def connect_log(payload):
+    """Frame approved operational log records without changing fallback text."""
+    from textwrap import wrap
+    value=payload.get("text")
+    if not isinstance(value,str) or not value.isascii() or not value.strip() or "\t" in value or "\n" in value:
+        return connect(payload)
+    lines=wrap(value,width=WIDTH-2,break_long_words=True,break_on_hyphens=False,replace_whitespace=False,drop_whitespace=False)
+    rendered=connect(dict(payload,text="\n".join(lines)))
+    rendered["text"]=value
+    return rendered
