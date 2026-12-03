@@ -77,8 +77,6 @@ def digest_circuit(output):
     """Frame the digest while preserving native repository navigation and metadata."""
     from circuit_presentation import masthead, module, spine, footer
     from ascii_presentation import literal_block
-    if len(output)+1 > 50:
-        return digest_circuit(output) if command == 'digest' else output
     return [literal_block(masthead()+"\n"+spine()+"\n"+module("EXECUTIVE DIGEST",[
         "Repository workflow and pull request snapshot",
         "Results reflect returned data, not overall project health.",
@@ -111,4 +109,4 @@ def blocks(text, command='help'):
         output.append({"type": "section", "text": {"type": "plain_text", "text": "Additional rows omitted; filter by project."}})
     output.append({"type": "context", "elements": [{"type": "plain_text", "text": DIVISION.upper() + " | " + classification}]})
     output.append({"type": "context", "elements": [{"type": "mrkdwn", "text": command_emoji(command) + " " + TAGLINE}, {"type": "plain_text", "text": "Read-only snapshot | " + datetime.now(timezone.utc).isoformat(timespec="seconds")}]})
-    return output
+    return digest_circuit(output) if command == 'digest' else output
