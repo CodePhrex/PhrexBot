@@ -1,0 +1,31 @@
+import unittest
+from unittest.mock import Mock
+from ascii_presentation import present, wrap_respond
+from command_reference import help_blocks
+
+class AsciiPresentationTests(unittest.TestCase):
+    def test_plain_private_response(self):
+        value="<@U123> <!channel> ```\n  code"
+        payload=present(dict(text=value,response_type="ephemeral"))
+        self.assertEqual(payload["text"],value)
+        self.assertEqual(payload["response_type"],"ephemeral")
+        self.assertEqual(payload["blocks"][1]["elements"][0]["elements"][0]["text"],value)
+    def test_preserve_actions(self):
+        block={"type":"actions","elements":[{"type":"button","action_id":"open_repository_1"}]}
+        result=present(dict(text="example",blocks=[block],response_type="ephemeral"))
+        self.assertEqual(result["blocks"][1],block)
+    def test_help_unchanged(self):
+        original=dict(text="help",blocks=help_blocks(),response_type="ephemeral")
+        self.assertEqual(present(original),original)
+    def test_full_block_budget(self):
+        original=dict(text="example",blocks=[{"type":"divider"}]*50)
+        self.assertEqual(present(original),original)
+    def test_wrapped_response(self):
+        respond=Mock()
+        wrap_respond(respond)(text="hello",response_type="ephemeral")
+        self.assertEqual(respond.call_args.kwargs["response_type"],"ephemeral")
+        self.assertEqual(len(respond.call_args.kwargs["blocks"]),2)
+    def test_long_content_preserved(self):
+        value="A"*10000
+        result=present(dict(text=value))
+        self.assertEqual("".join(b["elements"][0]["elements"][0]["text"] for b in result["blocks"][1:]),value)
