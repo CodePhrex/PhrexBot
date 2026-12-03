@@ -2,6 +2,7 @@
 from datetime import datetime
 from ci_sentinel import REPOSITORIES, FAILURES
 from ci_sentinel_diagnostics import SHA, MAX_JOBS
+from ci_sentinel_provenance import resolve_pr
 
 def verify_replacement(item, api, run_id, expected_sha, required_jobs):
     """Return evidence, not authorization or proof of Sentinel causation.
@@ -36,15 +37,12 @@ def verify_replacement(item, api, run_id, expected_sha, required_jobs):
             # Zero is the explicit non-PR sentinel in the existing ledger schema.
             if old["head_branch"]!="main" or new["head_branch"]!="main" or sha==expected_sha:
                 return None
-            if api.main_sha(repo)!=expected_sha:
+            if api.main_sha(repo)!=expected_sha or api.is_ancestor(repo,sha,expected_sha) is not True:
                 return None
             number=0
         else:
-            prs=old["pull_requests"]
-            if len(prs)!=1:
-                return None
-            number=prs[0]["number"]
-            if type(number) is not int or number<=0 or [p["number"] for p in new["pull_requests"]]!=[number]:
+            number=resolve_pr(repo,old,api)
+            if type(number) is not int or number<=0 or resolve_pr(repo,new,api)!=number:
                 return None
             pr=api.pr(repo,number)
             if (pr["number"]!=number or not (pr["state"]=="open" or
