@@ -1,6 +1,7 @@
 """Shared Slack presentation. Preserve structured content, privacy and controls."""
 from command_reference import panel, WIDTH
 from ascii_metrics import metric_lines
+from circuit_presentation import masthead, footer, spine
 
 def literal_block(value):
     return {"type":"rich_text","elements":[{"type":"rich_text_preformatted",
@@ -45,6 +46,8 @@ def ascii_blocks(value, title="RESPONSE"):
 def present(payload):
     result=dict(payload)
     blocks=result.get("blocks")
+    if blocks and any(_literal(b).startswith(masthead()) for b in blocks):
+        return result
     if blocks:
         if any(b.get("type")=="section" and "CODEPHREX | PHREX COMMAND CENTER" in b.get("text",{}).get("text","") for b in blocks):
             return result
@@ -78,5 +81,60 @@ def wrap_respond(respond):
     def wrapped(*args,**kwargs):
         if args:
             return respond(*args,**kwargs)
-        return respond(**present(kwargs))
+        return respond(**connect(kwargs))
     return wrapped
+
+def _literal(block):
+    try:
+        if block["type"]=="rich_text" and len(block["elements"])==1:
+            element=block["elements"][0]
+            if element["type"]=="rich_text_preformatted" and len(element["elements"])==1:
+                item=element["elements"][0]
+                if item["type"]=="text" and isinstance(item["text"],str):
+                    return item["text"]
+    except (KeyError,TypeError,IndexError):
+        pass
+    return ""
+
+def connect(payload):
+    """Join adjacent literal panels; never move native controls or drop content."""
+    result=present(payload)
+    blocks=result.get("blocks",[])
+    if not blocks or any(_literal(b).startswith(masthead()) for b in blocks):
+        return result
+    if any(b.get("type")=="section" and "CODEPHREX | PHREX COMMAND CENTER" in b.get("text",{}).get("text","") for b in blocks):
+        return result
+    if blocks[0]!=brand_block():
+        return result
+    output=[]
+    pending=masthead()
+    def flush():
+        nonlocal pending
+        if pending:
+            output.append(literal_block(pending))
+            pending=""
+    for block in blocks[1:]:
+        value=_literal(block)
+        if not value:
+            flush()
+            output.append(block)
+            continue
+        joined=pending+"\n"+spine()+"\n"+value if pending else spine()+"\n"+value
+        if len(joined)>2800:
+            flush()
+            pending=spine()+"\n"+value
+            if len(pending)>2800:
+                output.append(block)
+                pending=""
+        else:
+            pending=joined
+    tail=spine()+"\n"+footer()
+    if pending and len(pending)+len(tail)+1<=2800:
+        pending+="\n"+tail
+        flush()
+    else:
+        flush()
+        output.append(literal_block(tail))
+    if len(output)<=50:
+        return dict(result,blocks=output)
+    return result
