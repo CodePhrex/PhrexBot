@@ -18,7 +18,9 @@ class RendererTests(unittest.TestCase):
 
     def test_digest_circuit_preserves_navigation(self):
         result=blocks('demo: Latest workflow: success; no open PRs | https://github.com/CodePhrex/Demo','digest')
-        self.assertIn("EXECUTIVE DIGEST",str(result[0]))
+        self.assertEqual(result[0]["type"],"header")
+        self.assertEqual(result[1]["type"],"divider")
+        self.assertIn("EXECUTIVE DIGEST",str(result[2]))
         self.assertIn("END OF TRANSMISSION",str(result[-1]))
         self.assertTrue(any("accessory" in b and b["accessory"]["url"].startswith("https://github.com/CodePhrex/Demo") for b in result))
         self.assertTrue(any("Read-only snapshot" in str(b) for b in result))
