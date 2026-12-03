@@ -91,5 +91,49 @@ class ReplacementTests(unittest.TestCase):
         self.item["head_sha"]="b"*40
         self.assertIsNone(self.verify())
 
+    def feature_push(self):
+        for run in (self.old,self.new):
+            run.update(event="push",head_branch="feature")
+        self.pr["head"]["ref"]="feature"
+        self.api.is_ancestor.return_value=True
+
+    def test_feature_push_same_pr(self):
+        self.feature_push()
+        self.assertEqual(self.verify()["pr_number"],7)
+
+    def test_feature_push_unassociated(self):
+        self.feature_push()
+        self.old["pull_requests"]=[]
+        self.assertIsNone(self.verify())
+
+    def test_feature_push_divergent(self):
+        self.feature_push()
+        self.api.is_ancestor.return_value=False
+        self.assertIsNone(self.verify())
+
+    def test_feature_push_wrong_branch(self):
+        self.feature_push()
+        self.new["head_branch"]="other"
+        self.assertIsNone(self.verify())
+
+    def test_merged_pr_provenance(self):
+        self.feature_push()
+        self.pr.update(state="closed",merged=True,merged_at="2026-01-03T00:00:00Z",merge_commit_sha="c"*40)
+        self.api.main_sha.return_value="d"*40
+        self.assertEqual(self.verify()["pr_number"],7)
+        self.api.is_ancestor.assert_any_call(self.repo,"c"*40,"d"*40)
+
+    def test_closed_unmerged_rejected(self):
+        self.feature_push()
+        self.pr.update(state="closed",merged=False)
+        self.assertIsNone(self.verify())
+
+    def test_merged_pr_not_on_main_rejected(self):
+        self.feature_push()
+        self.pr.update(state="closed",merged=True,merged_at="2026-01-03T00:00:00Z",merge_commit_sha="c"*40)
+        self.api.main_sha.return_value="d"*40
+        self.api.is_ancestor.return_value=False
+        self.assertIsNone(self.verify())
+
 if __name__=="__main__":
     unittest.main()

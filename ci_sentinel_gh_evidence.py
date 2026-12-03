@@ -3,7 +3,7 @@ import json
 import subprocess
 import threading
 from ci_sentinel import REPOSITORIES
-from ci_sentinel_diagnostics import MAX_LOG_BYTES
+from ci_sentinel_diagnostics import MAX_LOG_BYTES, SHA
 
 class GhEvidence:
     def __init__(self, executable):
@@ -41,6 +41,14 @@ class GhEvidence:
 
     def main_sha(self, repo):
         return self._get(repo, "git/ref/heads/main")["object"]["sha"]
+
+    def is_ancestor(self, repo, base, head):
+        if not all(isinstance(s,str) and SHA.fullmatch(s) for s in (base,head)):
+            return False
+        data=self._get(repo,f"compare/{base}...{head}?per_page=1")
+        return (data["base_commit"]["sha"]==base and
+                data["merge_base_commit"]["sha"]==base and
+                data["status"] in ("ahead","identical"))
 
     def jobs(self, repo, run_id, attempt):
         self.identities.clear()
