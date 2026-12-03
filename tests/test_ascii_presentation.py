@@ -9,7 +9,9 @@ class AsciiPresentationTests(unittest.TestCase):
         payload=present(dict(text=value,response_type="ephemeral"))
         self.assertEqual(payload["text"],value)
         self.assertEqual(payload["response_type"],"ephemeral")
-        self.assertEqual(payload["blocks"][1]["elements"][0]["elements"][0]["text"],value)
+        rendered=payload["blocks"][1]["elements"][0]["elements"][0]["text"]
+        for line in value.splitlines():
+            self.assertIn(line,rendered)
     def test_preserve_actions(self):
         block={"type":"actions","elements":[{"type":"button","action_id":"open_repository_1"}]}
         result=present(dict(text="example",blocks=[block],response_type="ephemeral"))
@@ -29,3 +31,27 @@ class AsciiPresentationTests(unittest.TestCase):
         value="A"*10000
         result=present(dict(text=value))
         self.assertEqual("".join(b["elements"][0]["elements"][0]["text"] for b in result["blocks"][1:]),value)
+
+    def test_plain_section_converted(self):
+        section={"type":"section","text":{"type":"plain_text","text":"Status: Running"}}
+        result=present(dict(text="Status: Running",blocks=[section]))
+        self.assertEqual(result["blocks"][1]["type"],"rich_text")
+        rendered=result["blocks"][1]["elements"][0]["elements"][0]["text"]
+        self.assertIn("| Status: Running",rendered)
+        self.assertTrue(rendered.startswith("+"))
+
+    def test_section_accessory_preserved(self):
+        section={"type":"section","text":{"type":"plain_text","text":"Repository"},"accessory":{"type":"button","action_id":"open_repository_1"}}
+        self.assertEqual(present(dict(text="Repository",blocks=[section]))["blocks"][1],section)
+
+    def test_idempotent(self):
+        payload=present(dict(text="hello"))
+        self.assertEqual(present(payload),payload)
+
+    def test_unicode_and_code_preserved(self):
+        value="  indented code\n状态: 正常\n\tkeep tab"
+        result=present(dict(text=value))
+        self.assertEqual(result["text"],value)
+        rendered=result["blocks"][1]["elements"][0]["elements"][0]["text"]
+        for line in value.splitlines():
+            self.assertIn(line,rendered)
