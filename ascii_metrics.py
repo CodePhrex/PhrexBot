@@ -3,7 +3,7 @@ import re
 
 RESOURCE=re.compile(r"^(CPU|Memory|Storage): ([0-9]+(?:\.[0-9]+)?)%$")
 FIELD=re.compile(r"^([A-Za-z][A-Za-z0-9 /_-]{0,29}): (.+)$")
-STATES={"running","stopped","responsive","unknown","unavailable","disabled","available","missing","critical","configured"}
+STATES={"running":"+","stopped":"-","responsive":"+","unknown":"?","unavailable":"?","disabled":"-","available":"+","missing":"!","critical":"X","configured":"+","processing":">","failed":"X","warning":"!"}
 
 def metric_lines(value):
     lines=value.split("\n")
@@ -17,7 +17,7 @@ def metric_lines(value):
         match=FIELD.fullmatch(line)
         if match and line.isascii():
             label, raw=match.groups()
-            shown=f"[{raw.upper()}]" if raw in STATES else raw
+            shown=f"[{STATES[raw]}] {raw.upper()}" if raw in STATES else raw
             aligned=f"{label:<30}: {shown}"
             if len(aligned)<=66:
                 result.append(aligned)
