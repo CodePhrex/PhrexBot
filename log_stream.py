@@ -1,3 +1,4 @@
+from ascii_presentation import present
 """Opt-in, private-channel operational log forwarding."""
 import os
 import re
@@ -212,7 +213,7 @@ def start_log_stream(client, team):
                     persist(consumed)
                     try:
                         name, line = rows[key]
-                        client.chat_postMessage(channel=channel, text=name + " | " + line, mrkdwn=False, unfurl_links=False, unfurl_media=False)
+                        client.chat_postMessage(channel=channel, **present(dict(text=name + " | " + line, mrkdwn=False, unfurl_links=False, unfurl_media=False)))
                     except Exception as exc:
                         response = getattr(exc, "response", None)
                         if response is not None and getattr(response, "status_code", None) == 429:

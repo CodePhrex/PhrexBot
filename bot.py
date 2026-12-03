@@ -139,6 +139,8 @@ def main():
     from natural import NaturalRouter, is_natural
     @app.command("/phrex")
     def phrex(ack, body, respond):
+        from ascii_presentation import wrap_respond, present
+        respond = wrap_respond(respond)
         if not authorized(body, team, users):
             ack()
             audit.warning("command denied")
@@ -199,7 +201,7 @@ def main():
         from instant_response import instant_response
         immediate = instant_response(question, user=body.get("user_id"), administrators=administrators)
         if immediate is not None:
-            ack({"response_type": "ephemeral", "text": immediate})
+            ack(present({"response_type": "ephemeral", "text": immediate}))
             audit.info("authorized instant response")
             return
         ack()
@@ -236,7 +238,8 @@ def main():
         def notify(count):
             for admin in administrators:
                 try:
-                    app.client.chat_postMessage(channel=admin,text=f"Phrex repository discovery: {count} newly indexed repositories. Initial indexing may include existing projects.",mrkdwn=False)
+                    from ascii_presentation import present
+                    app.client.chat_postMessage(channel=admin, **present(dict(text=f"Phrex repository discovery: {count} newly indexed repositories. Initial indexing may include existing projects.",mrkdwn=False)))
                 except Exception:
                     audit.warning("Discovery notification unavailable")
         start_discovery(os.environ["PHREX_PROJECT_DB"], token, notify)
