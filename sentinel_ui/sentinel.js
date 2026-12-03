@@ -14,7 +14,15 @@ function render(){
   const tr=document.createElement("tr");
   const first=document.createElement("td"),link=document.createElement("a");
   link.href="https://github.com/"+item.repository+"/actions/runs/"+encodeURIComponent(item.run_id);
-  link.textContent=item.repository+" #"+item.run_id;link.target="_blank";link.rel="noopener noreferrer";first.append(link);tr.append(first);
+  link.textContent=item.repository+" #"+item.run_id;link.target="_blank";link.rel="noopener noreferrer";first.append(link);
+  if(item.replacement_evidence){
+   const replacement=document.createElement("a"),e=item.replacement_evidence;
+   replacement.href="https://github.com/"+item.repository+"/actions/runs/"+encodeURIComponent(e.replacement_run_id);
+   replacement.textContent="Recorded successful replacement #"+e.replacement_run_id+" / attempt "+e.replacement_attempt+" (not repair attribution)";
+   replacement.target="_blank";replacement.rel="noopener noreferrer";
+   first.append(document.createElement("br"),replacement);
+  }
+  tr.append(first);
   for(const value of [item.head_sha.slice(0,12)+" / "+item.attempt,item.conclusion+" · historical CI: "+historyText(item),(item.s_state||"not queued")+" ("+(item.s_tries??0)+")",(item.r_state||"not queued")+" ("+(item.r_tries??0)+") · review: "+(item.review_state||"not inspected")+" · regression: "+(item.regression_state||"not verified")+(["blocked","stale"].includes(item.r_state)?" · decision: "+(item.decision_reason||"not recorded / unverified")+" · failure: "+(item.failure_classification||"not recorded / unverified"):""),item.received_at]){
    const td=document.createElement("td");td.textContent=value;tr.append(td);
   }rows.append(tr);
