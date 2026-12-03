@@ -80,7 +80,7 @@ def digest_circuit(output):
     return [*output[:2], literal_block(masthead()+"\n"+spine()+"\n"+module("EXECUTIVE DIGEST",[
         "Repository workflow and pull request snapshot",
         "Results reflect returned data, not overall project health.",
-    ])), *output[2:], literal_block(spine()+"\n"+footer())] if len(output)+2 <= 50 else output
+    ])), *output[2:-2], literal_block(spine()+"\n"+footer()), *output[-2:]] if len(output)+2 <= 50 else output
 
 def blocks(text, command='help'):
     heading, classification = template_for(command)
