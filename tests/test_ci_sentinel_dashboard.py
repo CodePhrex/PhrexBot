@@ -27,6 +27,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIsNone(row["regression_state"])
         self.assertIsNone(row["decision_reason"])
         self.assertIsNone(row["failure_classification"])
+        self.assertIsNone(row["historical_observation"])
+        self.assertIsNone(row["historical_attempt"])
 
     def test_joined_state_excludes_receipts(self):
         outbox=SlackOutbox(self.path)
@@ -85,6 +87,39 @@ class DashboardTests(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db,db:
             db.execute("INSERT INTO ci_repair(repository,run_id,attempt,head_sha,state,decision_reason) VALUES(?,?,?,?,'dispatched','authorization_denied')",self.key)
         self.assertIsNone(snapshot(self.path)["incidents"][0]["decision_reason"])
+
+    def test_historical_observation_separate_from_repair(self):
+        from ci_sentinel_history import HistoricalEvidence
+        HistoricalEvidence(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_historical_evidence VALUES(?,?,?,?,?,?,?)",
+                       (*self.key,"newer_attempt_succeeded",2,"2026-01-02"))
+        row=snapshot(self.path)["incidents"][0]
+        self.assertEqual(row["historical_observation"],"newer_attempt_succeeded")
+        self.assertEqual(row["historical_attempt"],2)
+        self.assertIsNone(row["r_state"])
+        self.assertEqual(row["conclusion"],"failure")
+
+    def test_invalid_historical_observation_masked(self):
+        from ci_sentinel_history import HistoricalEvidence
+        HistoricalEvidence(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_historical_evidence VALUES(?,?,?,?,?,?,?)",
+                       (*self.key,"SECRET_RAW_LOG",2,"2026-01-02"))
+        row=snapshot(self.path)["incidents"][0]
+        self.assertEqual(row["historical_observation"],"unverified")
+        self.assertIsNone(row["historical_attempt"])
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("UPDATE ci_historical_evidence SET observation='newer_attempt_succeeded',observed_attempt=1")
+        self.assertEqual(snapshot(self.path)["incidents"][0]["historical_observation"],"unverified")
+
+    def test_other_attempt_history_not_joined(self):
+        from ci_sentinel_history import HistoricalEvidence
+        HistoricalEvidence(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_historical_evidence VALUES(?,?,?,?,?,?,?)",
+                       (self.key[0],self.key[1],2,self.key[3],"newer_attempt_succeeded",3,"2026-01-02"))
+        self.assertIsNone(snapshot(self.path)["incidents"][0]["historical_observation"])
 
     def test_missing_database_not_created(self):
         path=self.path.parent/"missing.db"
