@@ -67,7 +67,8 @@ def snapshot(path):
                 if replacement is not None:
                     evidence=dict(replacement)
                     if (all(type(evidence[k]) is int and evidence[k]>0 for k in
-                            ("replacement_run_id","replacement_attempt","workflow_id","pr_number"))
+                            ("replacement_run_id","replacement_attempt","workflow_id"))
+                        and type(evidence["pr_number"]) is int and evidence["pr_number"]>=0
                         and evidence["replacement_run_id"]!=row["run_id"]
                         and isinstance(evidence["replacement_head_sha"],str)
                         and SHA.fullmatch(evidence["replacement_head_sha"])):
