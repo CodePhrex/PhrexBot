@@ -34,7 +34,12 @@ def main():
         from bot import main as run_bot
         try:
             with runtime_lock():
-                run_bot()
+                from windows_shutdown_signal import ShutdownEvent
+                requested = ShutdownEvent()
+                try:
+                    run_bot(shutdown_requested=requested)
+                finally:
+                    requested.close()
         except AlreadyRunning:
             return 3
         return 0
