@@ -58,3 +58,49 @@ class LifecycleWorkerTests(unittest.TestCase):
         self.assertEqual(cycle(self.path,send),{"enqueued":1,"delivery":"sent"})
         self.assertEqual(cycle(self.path,send),{"enqueued":0,"delivery":"idle"})
         send.assert_called_once()
+
+    def add_replacement(self):
+        from ci_sentinel_replacement_ledger import ReplacementEvidence
+        ReplacementEvidence(self.path)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
+                       (*self.key,456,1,"b"*40,9,7,"2026-01-02"))
+
+    def test_replacement_distinct_from_blocked(self):
+        from ci_sentinel_lifecycle_outbox import LifecycleOutbox
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("UPDATE ci_repair SET state='blocked'")
+        self.assertEqual(reconcile(self.path),1)
+        out=LifecycleOutbox(self.path)
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        self.assertEqual(out.dispatch_one(send),"sent")
+        self.add_replacement()
+        self.assertEqual(reconcile(self.path),1)
+        self.assertEqual(reconcile(self.path),0)
+        self.assertEqual(out.dispatch_one(send),"sent")
+        self.assertEqual(out.dispatch_one(send),"idle")
+        body=send.call_args.args[1]
+        self.assertIn("Independent successful replacement",body)
+        self.assertIn("run 456",body)
+        self.assertIn("do not establish Sentinel causation",body)
+        self.assertNotIn("Repair blocked by policy",body)
+        self.assertEqual(send.call_count,2)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state FROM ci_repair").fetchone()[0],"blocked")
+
+    def test_missing_replacement_fails_closed(self):
+        from ci_sentinel_lifecycle_outbox import LifecycleOutbox
+        out=LifecycleOutbox(self.path)
+        out.enqueue(*self.key,"replacement_observed")
+        send=Mock()
+        self.assertEqual(out.dispatch_one(send),"dead")
+        send.assert_not_called()
+
+    def test_multiple_replacements_deduplicated(self):
+        self.add_replacement()
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
+                       (*self.key,789,1,"c"*40,9,7,"2026-01-03"))
+        self.assertEqual(reconcile(self.path),2)
+        self.assertEqual(reconcile(self.path),0)
+        self.assertEqual(self.events(),{"dispatched","replacement_observed"})
