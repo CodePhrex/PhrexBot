@@ -1,13 +1,13 @@
 """Read-only App Home template; no private operational data."""
 from circuit_presentation import masthead, module, footer, spine
-from ascii_presentation import literal_block
 
 def build_home(*, team, expected_team, user, administrators):
     if not team or team != expected_team or not user or user == "*":
         raise PermissionError("Workspace identity required")
     admin = user in administrators
-    def section(text):
-        return {"type":"section","text":{"type":"mrkdwn","text":text}}
+    def literal_block(text):
+        # App Home supports native sections; fixed strings contain no user input.
+        return {"type":"section","text":{"type":"mrkdwn","text":"```"+text+"```","verbatim":True}}
     def link(label,url):
         return {"type":"button","text":{"type":"plain_text","text":label},"url":url,"action_id":"home_"+label.lower().replace(" ","_")}
     blocks=[
