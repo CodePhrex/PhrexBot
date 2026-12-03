@@ -41,3 +41,44 @@ def notify(send,repository,run_id,attempt,head_sha,state):
     except Exception:
         pass
     return "uncertain"
+
+
+# Fixed presentation labels only; never interpolate diagnostic logs or arbitrary reason text.
+REASON_LABELS={
+    "invalid_incident":"Incident identity invalid",
+    "run_identity_mismatch":"GitHub run identity mismatch",
+    "attempt_changed":"A different run attempt is current",
+    "no_current_failure":"Run no longer reports a current failure",
+    "foreign_head":"Head belongs to another repository",
+    "ambiguous_pr":"Pull request association is ambiguous",
+    "invalid_pr":"Pull request identity invalid",
+    "pr_scope_mismatch":"Pull request outside approved scope",
+    "pr_head_changed":"Pull request changed or is no longer eligible",
+    "main_head_changed":"Main branch head changed",
+    "unsupported_event":"Workflow trigger outside approved repair scope",
+    "incomplete_jobs":"Job evidence incomplete",
+    "job_identity_mismatch":"Job identity mismatch",
+    "invalid_job":"Job identity invalid",
+    "no_failed_job_evidence":"No failed job evidence",
+    "evidence_unavailable":"Required diagnostic evidence unavailable",
+    "authorization_denied":"Repair authorization denied",
+    "authorization_error":"Authorization check failed",
+    "diagnostic_unverified":"Diagnostic reason unverified",
+}
+CLASSIFICATION_LABELS={
+    "test_failure":"Test failure", "compile_failure":"Compilation failure",
+    "dependency_failure":"Dependency failure", "infrastructure":"Infrastructure failure",
+    "mixed":"Mixed failure evidence", "unknown":"Unknown",
+}
+
+def detailed_message(repository,run_id,attempt,head_sha,state,reason=None,classification=None):
+    body=message(repository,run_id,attempt,head_sha,state)
+    if body is None or state!="blocked":
+        return body
+    why=REASON_LABELS.get(reason,"Not recorded / unverified") if isinstance(reason,str) else "Not recorded / unverified"
+    kind=CLASSIFICATION_LABELS.get(classification,"Not recorded / unverified") if isinstance(classification,str) else "Not recorded / unverified"
+    return (body+"\n"
+            +f"*Failure classification:* {kind}\n"
+            +f"*Policy decision:* {why}\n"
+            +"*Recovery:* Not verified by this notification.\n"
+            +"*Next action:* Inspect the failed run and verify a replacement build before closing the incident.")
