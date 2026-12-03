@@ -1,6 +1,11 @@
 "use strict";
 const $=id=>document.getElementById(id);
 let incidents=[],busy=false;
+const historyLabels=Object.freeze({failure_observed:"Failure observed",newer_attempt_succeeded:"Newer attempt succeeded (not repair attribution)",superseded_attempt:"Superseded attempt",unverified:"Unverified"});
+function historyText(item){
+ const label=Object.hasOwn(historyLabels,item.historical_observation)?historyLabels[item.historical_observation]:"Not recorded";
+ return label+(Number.isInteger(item.historical_attempt)?" (attempt "+item.historical_attempt+")":"");
+}
 function render(){
  const rows=$("rows");rows.replaceChildren();
  const selected=$("repo").value,state=$("state").value;
@@ -10,7 +15,7 @@ function render(){
   const first=document.createElement("td"),link=document.createElement("a");
   link.href="https://github.com/"+item.repository+"/actions/runs/"+encodeURIComponent(item.run_id);
   link.textContent=item.repository+" #"+item.run_id;link.target="_blank";link.rel="noopener noreferrer";first.append(link);tr.append(first);
-  for(const value of [item.head_sha.slice(0,12)+" / "+item.attempt,item.conclusion,(item.s_state||"not queued")+" ("+(item.s_tries??0)+")",(item.r_state||"not queued")+" ("+(item.r_tries??0)+") · review: "+(item.review_state||"not inspected")+" · regression: "+(item.regression_state||"not verified")+(["blocked","stale"].includes(item.r_state)?" · decision: "+(item.decision_reason||"not recorded / unverified")+" · failure: "+(item.failure_classification||"not recorded / unverified"):""),item.received_at]){
+  for(const value of [item.head_sha.slice(0,12)+" / "+item.attempt,item.conclusion+" · historical CI: "+historyText(item),(item.s_state||"not queued")+" ("+(item.s_tries??0)+")",(item.r_state||"not queued")+" ("+(item.r_tries??0)+") · review: "+(item.review_state||"not inspected")+" · regression: "+(item.regression_state||"not verified")+(["blocked","stale"].includes(item.r_state)?" · decision: "+(item.decision_reason||"not recorded / unverified")+" · failure: "+(item.failure_classification||"not recorded / unverified"):""),item.received_at]){
    const td=document.createElement("td");td.textContent=value;tr.append(td);
   }rows.append(tr);
  }

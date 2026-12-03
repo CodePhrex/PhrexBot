@@ -32,6 +32,11 @@ def snapshot(path):
                 fields+=f", CASE WHEN r.state IN ('blocked','stale') THEN r.{column} END AS {column}"
             else:
                 fields+=f", NULL AS {column}"
+        if "ci_historical_evidence" in tables:
+            joins+=" LEFT JOIN ci_historical_evidence h USING(repository,run_id,attempt,head_sha)"
+            fields+=", h.observation AS historical_observation, h.observed_attempt AS historical_attempt"
+        else:
+            fields+=", NULL AS historical_observation, NULL AS historical_attempt"
         if "ci_candidate_validation" in tables:
             joins+=" LEFT JOIN ci_candidate_validation v USING(repository,run_id,attempt,head_sha)"
             fields+=", CASE WHEN v.disposition IN ('review_required','quarantined') THEN v.disposition END AS review_state"
@@ -42,6 +47,14 @@ def snapshot(path):
              " FROM ci_incidents i"+joins+" ORDER BY i.received_at DESC LIMIT 201")
         rows=[dict(r) for r in db.execute(sql)]
         for row in rows:
+            observation=row["historical_observation"]
+            attempt=row["historical_attempt"]
+            valid=(type(attempt) is int and (
+                (observation=="failure_observed" and attempt==row["attempt"]) or
+                (observation in ("newer_attempt_succeeded","superseded_attempt") and attempt>row["attempt"])))
+            if not valid:
+                row["historical_observation"]="unverified" if observation is not None else None
+                row["historical_attempt"]=None
             row["decision_reason"]=REASON_LABELS.get(row["decision_reason"])
             row["failure_classification"]=CLASSIFICATION_LABELS.get(row["failure_classification"])
         return {"incidents":[r for r in rows[:200] if r["repository"] in REPOSITORIES],
