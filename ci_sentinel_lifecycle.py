@@ -9,6 +9,7 @@ LABELS={
     "quarantined":"Candidate quarantined; manual disposition required.",
     "regression_passed":"Recorded regression evidence passed; no integration authorized.",
     "unverified":"Regression evidence unavailable or unverified.",
+    "replacement_observed":"Independent successful replacement CI evidence recorded.",
     "recovered":"Replacement CI recovery verified.",
     "blocked":"Repair blocked by policy or diagnostic evidence.",
     "uncertain":"Repair outcome uncertain; manual reconciliation required.",
