@@ -21,7 +21,8 @@ def ascii_blocks(value, title="RESPONSE"):
     pending=[]
     size=len(prefix)+len(border)
     for line in value.split("\n"):
-        # Long or non-ASCII lines remain literal, with no misleading right border.
+        # Preserve literal content; wrap only long ASCII log records.
+        # Other responses may contain code or URLs that must not be reflowed.
         if len(line)<=WIDTH-2 and line.isascii() and "\t" not in line:
             row="| "+line.ljust(WIDTH-2)+" |"
         else:
