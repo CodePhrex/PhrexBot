@@ -1,0 +1,39 @@
+import unittest
+from private_presentation import circuit_final_payload
+from response_attribution import AttributedAnswer
+
+class OperationalNavigationTests(unittest.TestCase):
+    def payload(self,text,tier="Operational Intelligence"):
+        return circuit_final_payload(AttributedAnswer(text,tier),"abcdef123456",1.5)
+
+    def test_verified_links_and_colors(self):
+        report="CODEPHREX | COMMAND CENTER\nalpha: Latest workflow: success; no open PRs | https://github.com/CodePhrex/Alpha\nbeta: Latest workflow: failure; open PRs present | https://github.com/CodePhrex/Beta\ngamma: Latest workflow: in_progress; no open PRs | https://github.com/CodePhrex/Gamma\ndelta: Data unavailable"
+        p=self.payload(report)
+        self.assertEqual(p["response_type"],"ephemeral")
+        self.assertEqual(p["text"],report)
+        rows=[b for b in p["blocks"] if "accessory" in b]
+        self.assertEqual(len(rows),3)
+        for row,color in zip(rows,(":large_green_circle:",":red_circle:",":large_yellow_circle:")):
+            self.assertTrue(row["text"]["text"].startswith(color))
+            self.assertTrue(row["text"]["verbatim"])
+            url=row["accessory"]["url"]
+            for suffix in ("","/pulls","/actions","/releases"):
+                self.assertIn("<"+url+suffix+"|",row["text"]["text"])
+        self.assertIn("https://codephrex.com",str(p["blocks"]))
+        self.assertIn("Ref 3456",str(p["blocks"][-1]))
+
+    def test_untrusted_text_stays_literal(self):
+        for line in ("x: success | https://evil.example/CodePhrex/Alpha",
+                     "x: success | https://github.com/CodePhrex/..",
+                     "x: success | https://github.com/CodePhrex/Alpha?x=1"):
+            self.assertFalse(any("accessory" in b for b in self.payload(line)["blocks"]))
+        line="x: <!channel> | https://github.com/CodePhrex/Alpha"
+        self.assertNotIn("<!channel>",str(self.payload(line)["blocks"]))
+        self.assertFalse(any("accessory" in b for b in self.payload(line,"Neural Core")["blocks"]))
+
+    def test_report_budget(self):
+        report="\n".join("x: Latest workflow: success | https://github.com/CodePhrex/Alpha" for _ in range(100))
+        p=self.payload(report)
+        self.assertLessEqual(len(p["blocks"]),50)
+        self.assertIn("Additional rows omitted",str(p["blocks"]))
+        self.assertEqual(p["text"],report)
