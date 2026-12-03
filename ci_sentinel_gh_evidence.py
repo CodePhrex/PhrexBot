@@ -2,6 +2,7 @@
 import json
 import subprocess
 import threading
+from urllib.parse import urlencode
 from ci_sentinel import REPOSITORIES
 from ci_sentinel_diagnostics import MAX_LOG_BYTES, SHA
 
@@ -35,6 +36,20 @@ class GhEvidence:
 
     def run(self, repo, run_id):
         return self._get(repo, f"actions/runs/{run_id}")
+
+    def successful_runs(self, repo, workflow_id, branch, event, head_sha):
+        if type(workflow_id) is not int or workflow_id<=0:
+            raise ValueError("workflow identity")
+        if not isinstance(branch,str) or not branch or len(branch)>255 or event not in ("push","pull_request"):
+            raise ValueError("workflow scope")
+        if not isinstance(head_sha,str) or not SHA.fullmatch(head_sha):
+            raise ValueError("commit identity")
+        query=urlencode(dict(branch=branch,event=event,status="success",head_sha=head_sha,per_page=20))
+        data=self._get(repo,f"actions/workflows/{workflow_id}/runs?{query}")
+        rows=data["workflow_runs"]
+        if not isinstance(rows,list) or len(rows)>20 or data["total_count"]!=len(rows):
+            raise ValueError("incomplete candidate evidence")
+        return rows
 
     def pr(self, repo, number):
         return self._get(repo, f"pulls/{number}")
