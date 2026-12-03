@@ -175,8 +175,8 @@ def main(shutdown_requested=None):
             ack()
             from provider_commands import provider_report
             result = provider_report(question, user=body.get("user_id"), team=body.get("team_id"), expected_team=team, administrators=administrators, cloud=getattr(router, "cloud", None))
-            from provider_presentation import provider_payload
-            respond(**provider_payload(result))
+            from provider_presentation import circuit_provider_payload
+            respond(**circuit_provider_payload(result))
             return
         if question.strip().lower() in ("health inference", "health inference result"):
             ack()
