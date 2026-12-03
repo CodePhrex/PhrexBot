@@ -2,6 +2,7 @@
 from datetime import datetime
 from ci_sentinel import REPOSITORIES, FAILURES
 from ci_sentinel_diagnostics import SHA
+from ci_sentinel_provenance import resolve_pr
 
 def discover(item, api):
     try:
@@ -20,10 +21,7 @@ def discover(item, api):
             target=api.main_sha(repo)
             number=0
         else:
-            prs=old["pull_requests"]
-            if len(prs)!=1:
-                return []
-            number=prs[0]["number"]
+            number=resolve_pr(repo,old,api)
             if type(number) is not int or number<=0:
                 return []
             pr=api.pr(repo,number)
@@ -49,7 +47,7 @@ def discover(item, api):
                 r["head_repository"]["full_name"]==repo and r["status"]=="completed" and
                 r["conclusion"]=="success" and
                 datetime.fromisoformat(r["created_at"].replace("Z","+00:00"))>cutoff and
-                (number==0 or [p["number"] for p in r["pull_requests"]]==[number])):
+                (number==0 or resolve_pr(repo,r,api)==number)):
                 found.add(r["id"])
         return [{"run_id":v,"expected_sha":target} for v in sorted(found)]
     except Exception:
