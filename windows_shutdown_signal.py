@@ -1,4 +1,4 @@
-"""Local Windows shutdown event with explicit SYSTEM/administrator access.
+"""Local Windows shutdown event with explicit SYSTEM/administrator/service access.
 No network listener, persistent request file, or privilege changes.
 """
 import ctypes
@@ -6,7 +6,10 @@ import os
 from ctypes import wintypes
 
 NAME = r"Global\CodePhrex.PhrexIntelligence.Shutdown.v1"
-SDDL = "D:P(A;;GA;;;SY)(A;;GA;;;BA)"
+SERVICE_SID = "S-1-5-80-670023778-215972543-2823716182-409372071-1658949830"
+# Service SID is deterministically derived from the installed service name.
+# CreateEventW requests EVENT_ALL_ACCESS for the creating identity.
+SDDL = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;" + SERVICE_SID + ")"
 EVENT_MODIFY_STATE = 2
 WAIT_OBJECT_0 = 0
 WAIT_TIMEOUT = 258
