@@ -1,5 +1,6 @@
 """Shared Slack presentation. Preserve structured content, privacy and controls."""
 from command_reference import panel, WIDTH
+from ascii_metrics import metric_lines
 
 def literal_block(value):
     return {"type":"rich_text","elements":[{"type":"rich_text_preformatted",
@@ -57,7 +58,10 @@ def present(payload):
                 title=t["text"]
                 converted.append(literal_block(panel(title,[])))
             elif block.get("type")=="section" and t.get("type")=="plain_text" and set(block)<= {"type","text"}:
-                converted.extend(ascii_blocks(t["text"],title) or [block])
+                value=t["text"]
+                if title.startswith(("PHREX | SYSTEM HEALTH","PHREX | Execution Intelligence","PHREX | Provider","PHREX | provider")):
+                    value=metric_lines(value)
+                converted.extend(ascii_blocks(value,title) or [block])
             else:
                 converted.append(block)
         if len(converted)<=50:
