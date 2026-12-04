@@ -139,8 +139,8 @@ def main(shutdown_requested=None):
     from natural import NaturalRouter, is_natural
     @app.command("/phrex")
     def phrex(ack, body, respond):
-        from ascii_presentation import wrap_respond, connect
-        respond = wrap_respond(respond)
+        from visual_presentation import native_respond
+        respond = native_respond(respond)
         if not authorized(body, team, users):
             ack()
             audit.warning("command denied")
@@ -201,7 +201,7 @@ def main(shutdown_requested=None):
         from instant_response import instant_response
         immediate = instant_response(question, user=body.get("user_id"), administrators=administrators)
         if immediate is not None:
-            ack(connect({"response_type": "ephemeral", "text": immediate}))
+            ack({"response_type": "ephemeral", "text": immediate, "mrkdwn": False})
             audit.info("authorized instant response")
             return
         ack()
