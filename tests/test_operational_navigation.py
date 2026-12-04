@@ -28,14 +28,17 @@ class OperationalNavigationTests(unittest.TestCase):
         self.assertIn("Pending: 1", str(p["blocks"]))
         self.assertIn("Ref 3456",str(p["blocks"][-1]))
 
+    def visible_blocks(self, payload):
+        return payload.get("blocks", []) + [b for a in payload.get("attachments", []) for b in a.get("blocks", [])]
+
     def test_untrusted_text_stays_literal(self):
         for line in ("x: success | https://evil.example/CodePhrex/Alpha",
                      "x: success | https://github.com/CodePhrex/..",
                      "x: success | https://github.com/CodePhrex/Alpha?x=1"):
-            self.assertFalse(any("accessory" in b for b in self.payload(line)["blocks"]))
+            self.assertFalse(any("accessory" in b for b in self.visible_blocks(self.payload(line))))
         line="x: <!channel> | https://github.com/CodePhrex/Alpha"
         self.assertNotIn("<!channel>",str(self.payload(line)["blocks"]))
-        self.assertFalse(any("accessory" in b for b in self.payload(line,"Neural Core")["blocks"]))
+        self.assertFalse(any("accessory" in b for b in self.visible_blocks(self.payload(line,"Neural Core"))))
 
     def test_report_budget(self):
         report="\n".join("x: Latest workflow: success | https://github.com/CodePhrex/Alpha" for _ in range(100))
