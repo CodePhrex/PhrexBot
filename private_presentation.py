@@ -13,22 +13,9 @@ def final_payload(answer, request_id, elapsed):
     return {"text": answer, "blocks": blocks, "response_type": "ephemeral"}
 
 def circuit_final_payload(answer, request_id, elapsed):
-    """Preserve the full native answer and private metadata inside a Circuit envelope."""
-    from circuit_presentation import masthead, module, spine, footer
-    from ascii_presentation import literal_block
+    """Compatibility entry point for the native Nexus response presentation."""
     payload = final_payload(answer, request_id, elapsed)
     if isinstance(answer, AttributedAnswer) and answer.tier == "Operational Intelligence":
         from operational_navigation import operational_blocks
         payload["blocks"] = operational_blocks(answer) + [payload["blocks"][-1]]
-        return payload
-    native = payload["blocks"]
-    if len(native) + 2 <= 50:
-        payload["blocks"] = [
-            literal_block(masthead()+"\n"+spine()+"\n"+module("INTELLIGENCE RESPONSE",[
-                "Response content follows.",
-            ])),
-            *native[:-1],
-            literal_block(spine()+"\n"+footer()),
-            native[-1],
-        ]
     return payload
