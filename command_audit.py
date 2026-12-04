@@ -57,6 +57,8 @@ def write_event(record):
                 logger.setLevel(logging.INFO)
                 logger.propagate = False
         logger.info(json.dumps(record, ensure_ascii=True, separators=(",", ":")))
+        from audit_categories import project_event
+        project_event(record, data_root() / "logs")
     except Exception:
         logging.getLogger("phrex.audit").warning("Command audit unavailable")
 
