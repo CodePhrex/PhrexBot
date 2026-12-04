@@ -33,6 +33,9 @@ class ChromaTests(unittest.TestCase):
     def test_attributed_neural_answer(self):
         payload = circuit_final_payload(AttributedAnswer("Plain answer","Neural Core"),"abcdef123456",1)
         self.assertEqual(payload["attachments"][0]["color"],COLORS["neural"])
+        self.assertEqual(type(payload["text"]), str)
+        self.assertEqual(payload["text"], "Plain answer")
+        self.assertIn("Plain answer", str(payload["attachments"]))
         self.assertEqual(payload["response_type"],"ephemeral")
 
     def test_tone_is_not_inferred_from_untrusted_answer(self):
