@@ -16,7 +16,7 @@ def drain(registry, seconds=10, clock=monotonic, pause=sleep):
             raise DrainTimeout("Inference requests remain active")
         pause(min(0.1, remaining))
 
-def run_controlled(factory, stops, requested, registry, seconds=10):
+def run_controlled(factory, stops, requested, registry, seconds=10, on_connected=None):
     """Close admissions as soon as the shutdown event is observed."""
     class Request:
         def is_set(self):
@@ -30,6 +30,6 @@ def run_controlled(factory, stops, requested, registry, seconds=10):
                 registry.begin_shutdown()
             return observed
     try:
-        run_cooperative(factory, stops, Request())
+        run_cooperative(factory, stops, Request(), on_connected=on_connected)
     finally:
         drain(registry, seconds)
