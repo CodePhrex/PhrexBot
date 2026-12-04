@@ -139,7 +139,8 @@ def main(shutdown_requested=None):
     from natural import NaturalRouter, is_natural
     @app.command("/phrex")
     def phrex(ack, body, respond):
-        # Native response payloads must reach Slack without legacy Circuit wrapping.
+        from visual_presentation import native_respond
+        respond = native_respond(respond)
         if not authorized(body, team, users):
             ack()
             audit.warning("command denied")
