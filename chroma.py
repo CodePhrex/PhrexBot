@@ -32,7 +32,17 @@ def accent(payload, tone):
     if any(b.get("type") == "section" and not isinstance(b.get("text"),dict)
            and not isinstance(b.get("fields"),list) for b in blocks):
         return payload
-    result = deepcopy(payload)
+    # AttributedAnswer is an immutable str subclass with a two-argument constructor.
+    # Copy the JSON structure, not that Python object or its routing metadata.
+    def clone(value):
+        if isinstance(value, str):
+            return str(value)
+        if isinstance(value, dict):
+            return {k: clone(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [clone(v) for v in value]
+        return deepcopy(value)
+    result = clone(payload)
     contents = result.pop("blocks")
     label = {"type":"context","elements":[{"type":"plain_text","text":LABELS[tone]}]}
     result["attachments"] = [{"color":COLORS[tone],"blocks":[label,*contents]}]
