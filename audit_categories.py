@@ -9,6 +9,8 @@ _LOCK = Lock()
 _FILES = frozenset(("commands", "security", "intelligence", "performance", "errors"))
 
 def categories(event):
+    if event.startswith("resource_"):
+        return ("performance", "errors") if event in ("resource_warning", "resource_critical", "resource_sample_failed") else ("performance",)
     result = ["commands"]
     if event.startswith("workspace_authorization_"):
         result.append("security")
