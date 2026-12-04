@@ -1,8 +1,6 @@
 """Trusted operational report navigation; never linkify generated AI text."""
 import re
-from circuit_presentation import masthead, module, spine, footer
-from ascii_presentation import literal_block
-from visual_presentation import plain_sections
+from visual_presentation import plain_sections, header, context, divider
 from renderer import escape_slack
 
 ROW = re.compile(r"([A-Za-z0-9_.-]+): (.*?) \| (https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)")
@@ -11,17 +9,27 @@ STATE = {"success": ":large_green_circle:", "failure": ":red_circle:",
          "in_progress": ":large_yellow_circle:", "action_required": ":large_yellow_circle:"}
 
 def operational_blocks(answer):
-    output = [literal_block(masthead()+"\n"+spine()+"\n"+module("OPERATIONAL INTELLIGENCE", [
-        "Repository workflow and pull request snapshot",
-        "Workflow outcome does not establish project health.",
-    ]))]
+    output = [header("PHREX Intelligence"), context("Operational Intelligence · Repository monitor"), divider()]
+    counts = {"success": 0, "failure": 0, "pending": 0, "unknown": 0}
+    for line in answer.splitlines():
+        match = ROW.fullmatch(line)
+        if not match or any(p in (".", "..") for p in match.group(3).split("/")[-2:]):
+            continue
+        state = match.group(2)
+        outcome = state.removeprefix("Latest workflow: ").split("; ", 1)[0] if state.startswith("Latest workflow: ") else ""
+        key = "success" if outcome == "success" else "failure" if outcome in ("failure", "timed_out") else "pending" if outcome in ("queued", "in_progress", "action_required") else "unknown"
+        counts[key] += 1
+    if sum(counts.values()):
+        output.append({"type": "section", "fields": [{"type": "plain_text", "text": f"{label}: {value}"} for label, value in (("Repositories", sum(counts.values())), ("Passed", counts["success"]), ("Failed", counts["failure"]), ("Pending", counts["pending"]), ("Unknown", counts["unknown"]))]})
+    output.append(context("Latest workflow outcomes do not establish overall project health."))
     lines = answer.splitlines()
     if lines and lines[0] == "CODEPHREX | COMMAND CENTER":
         lines = lines[1:]
     for index, line in enumerate(lines[:40]):
         match = ROW.fullmatch(line)
         if not match or any(p in (".","..") for p in match.group(3).split("/")[-2:]):
-            output.extend(plain_sections(line or " "))
+            if line.strip():
+                output.extend(plain_sections(line))
             continue
         alias, state, url = match.groups()
         outcome = state.removeprefix("Latest workflow: ").split("; ",1)[0] if state.startswith("Latest workflow: ") else ""
@@ -34,8 +42,7 @@ def operational_blocks(answer):
                          "url":url,"action_id":"open_repository_"+str(index)}})
     if len(lines)>40:
         output.extend(plain_sections("Additional rows omitted; filter by project."))
-    output += [literal_block(spine()+"\n"+footer()), {"type":"context","elements":[
-        {"type":"mrkdwn","verbatim":True,"text":"<https://codephrex.com|CodePhrex> · Read-only GitHub snapshot"}]}]
+    output.append(context("Read-only GitHub snapshot"))
     if len(output)>49:
         return plain_sections(answer)
     return output
