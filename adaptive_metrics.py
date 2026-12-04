@@ -19,7 +19,8 @@ def measure(engine, call):
     start = monotonic()
     success = False
     try:
-        result = call()
+        from provider_audit import attempt
+        result = attempt(engine, call)
         success = True
         return result
     finally:
@@ -32,6 +33,8 @@ def measure(engine, call):
         persist(engine, success, elapsed)
 
 def fallback():
+    from provider_audit import emit
+    emit("provider_fallback", engine="Neural Cloud")
     global _fallbacks
     with _lock:
         _fallbacks += 1
