@@ -73,7 +73,8 @@ class NaturalRouter:
             intent = operational_intent(question, self.repos)
             if intent:
                 progress('Retrieving GitHub intelligence')
-                return AttributedAnswer(self.report(intent, self.repos, self.token), 'Operational Intelligence')
+                from provider_audit import attempt
+                return AttributedAnswer(attempt('Operational Intelligence', lambda: self.report(intent, self.repos, self.token)), 'Operational Intelligence')
             question, cloud_safe = classify(question)
             if not question:
                 raise ValueError('Invalid question')
