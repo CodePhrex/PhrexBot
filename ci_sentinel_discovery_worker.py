@@ -26,7 +26,9 @@ def cycle(path, api, job_policy, after=0, limit=5):
             result["budget_exhausted"]=True
             break
         item=dict(row)
-        result["next_cursor"]=item.pop("cursor")
+        cursor=item.pop("cursor")
+        previous_cursor=result["next_cursor"]
+        result["next_cursor"]=cursor
         result["scanned"]+=1
         try:
             repo=item["repository"]
@@ -51,6 +53,10 @@ def cycle(path, api, job_policy, after=0, limit=5):
                 result["unverified"]+=1
         except Exception:
             result["errors"]+=1
+        finally:
+            if callable(getattr(api,"exhausted",None)) and api.exhausted() is True:
+                result["budget_exhausted"]=True
+                result["next_cursor"]=previous_cursor
     if callable(getattr(api,"exhausted",None)) and api.exhausted() is True:
         result["budget_exhausted"]=True
     if not result["budget_exhausted"] and len(rows)<limit:
