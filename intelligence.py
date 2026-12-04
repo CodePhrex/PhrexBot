@@ -46,6 +46,8 @@ class LocalIntelligence:
         context = json.dumps(evidence, ensure_ascii=False)
         if len(context)>24000:
             raise ValueError('Evidence exceeds context limit')
+        from provider_audit import model_selected
+        model_selected(self.model, self.lightweight)
         with admission() as residency:
             if self.lightweight and residency == "5m":
                 residency = "10m"

@@ -12,9 +12,9 @@ def categories(event):
     result = ["commands"]
     if event.startswith("workspace_authorization_"):
         result.append("security")
-    if event.startswith("execution_") or event == "queue_rejected":
+    if event.startswith(("execution_", "provider_")) or event == "queue_rejected":
         result.append("intelligence")
-    if event in ("execution_completed", "execution_failed", "execution_cancelled", "slack_response_delivered", "slack_response_delivered_failed"):
+    if event in ("provider_attempt_completed", "provider_attempt_failed", "execution_completed", "execution_failed", "execution_cancelled", "slack_response_delivered", "slack_response_delivered_failed"):
         result.append("performance")
     if event.endswith("_failed") or event in ("workspace_authorization_denied", "queue_rejected"):
         result.append("errors")

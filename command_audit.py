@@ -74,9 +74,22 @@ class CommandAudit:
         self.emit("command_received")
         self.emit("workspace_authorization_granted" if allowed else "workspace_authorization_denied")
 
-    def emit(self, event):
+    def emit(self, event, **fields):
+        from provider_audit import ENGINES, FAILURES
+        extra = {}
+        if isinstance(fields.get("engine"), str) and fields["engine"] in ENGINES:
+            extra["engine"] = fields["engine"]
+        model = fields.get("model")
+        if isinstance(model, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}", model) and event == "provider_model_selected":
+            extra["model"] = model
+        if isinstance(fields.get("failure_code"), str) and fields["failure_code"] in FAILURES:
+            extra["failure_code"] = fields["failure_code"]
+        for key in ("duration_ms", "queue_ms"):
+            value = fields.get(key)
+            if type(value) is int and 0 <= value <= 86400000:
+                extra[key] = value
         write_event(dict(self.base, timestamp=datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
-                         event=event, elapsed_ms=round((monotonic()-self.started)*1000)))
+                         event=event, elapsed_ms=round((monotonic()-self.started)*1000), **extra))
 
     def delivery(self, target, event):
         def wrapped(*args, **kwargs):

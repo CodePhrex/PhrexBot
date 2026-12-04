@@ -20,9 +20,9 @@ _slots = BoundedSemaphore(3)
 
 def submit_inference(router, question, body, respond, audit, root_id=None, command_trace=None):
     request_id = command_trace.request_id if command_trace is not None else uuid4().hex[:12]
-    def trace(event):
+    def trace(event, **fields):
         if command_trace is not None:
-            command_trace.emit(event)
+            command_trace.emit(event, **fields)
     accepted = monotonic()
     def rollback():
         if root_id:
@@ -82,7 +82,9 @@ def submit_inference(router, question, body, respond, audit, root_id=None, comma
                     progress('Generating response')
             try:
                 checkpoint()
-                answer = router.answer(question, body, progress=progress, on_chunk=on_chunk)
+                from provider_audit import audit_scope
+                with audit_scope(trace):
+                    answer = router.answer(question, body, progress=progress, on_chunk=on_chunk)
                 checkpoint()
                 outcome = 'completed'
                 failure_code = None
@@ -132,7 +134,7 @@ def submit_inference(router, question, body, respond, audit, root_id=None, comma
                     retry_policy.finish(root_id, not retryable)
             finally:
                 _slots.release()
-            trace('execution_' + outcome)
+            trace('execution_' + outcome, failure_code=failure_code, duration_ms=int((monotonic()-started)*1000), queue_ms=int((started-accepted)*1000))
             record_execution(request_id, body.get('team_id'), body.get('user_id'), outcome, started-accepted, monotonic()-started, audit, failure_code)
             audit.info("Inference elapsed seconds: %.2f", monotonic()-started)
     try:
