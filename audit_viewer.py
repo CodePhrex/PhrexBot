@@ -10,6 +10,12 @@ from datetime import datetime
 from runtime_paths import data_root
 
 STYLES = {
+    "resource_sample": ("PERF", "📊", "36"),
+    "resource_monitor_started": ("SYS", "⚙️", "36"),
+    "resource_warning": ("WARN", "🟡", "33"),
+    "resource_critical": ("CRIT", "🚨", "31"),
+    "resource_recovered": ("RECOVER", "✅", "32"),
+    "resource_sampling_recovered": ("RECOVER", "✅", "32"),
     "provider_attempt_started": ("ROUTE", "🟣", "35"),
     "provider_attempt_completed": ("DONE", "✅", "32"),
     "provider_attempt_failed": ("ERROR", "🔴", "31"),
@@ -62,7 +68,7 @@ def render(obj, *, color=False, emoji=False, utc=False):
               "actor=" + safe(obj.get("actor_id")), "role=" + safe(obj.get("role")),
               "cmd=" + safe(obj.get("command")), "ref=" + safe(obj.get("request_id")),
               "elapsed=" + safe(obj.get("elapsed_ms")) + "ms"]
-    for key in ("engine", "model", "failure_code", "duration_ms", "queue_ms"):
+    for key in ("engine", "model", "failure_code", "duration_ms", "queue_ms", "cpu_percent", "memory_percent", "storage_percent", "resource", "utilization_percent"):
         if key in obj:
             fields.append(key + "=" + safe(obj[key]))
     params = obj.get("arguments")
