@@ -144,7 +144,9 @@ def main(shutdown_requested=None):
         allowed = authorized(body, team, users)
         trace = CommandAudit(body, repos, allowed, body.get("user_id") in administrators)
         ack = trace.delivery(ack, "slack_acknowledged")
-        respond = trace.delivery(native_respond(respond), "slack_response_delivered")
+        from chroma import command_tone
+        tone = command_tone(body.get("text", "")) if allowed else "critical"
+        respond = trace.delivery(native_respond(respond, tone), "slack_response_delivered")
         if not allowed:
             ack()
             audit.warning("command denied")
