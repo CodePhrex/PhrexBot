@@ -140,8 +140,12 @@ def main(shutdown_requested=None):
     @app.command("/phrex")
     def phrex(ack, body, respond):
         from visual_presentation import native_respond
-        respond = native_respond(respond)
-        if not authorized(body, team, users):
+        from command_audit import CommandAudit
+        allowed = authorized(body, team, users)
+        trace = CommandAudit(body, repos, allowed, body.get("user_id") in administrators)
+        ack = trace.delivery(ack, "slack_acknowledged")
+        respond = trace.delivery(native_respond(respond), "slack_response_delivered")
+        if not allowed:
             ack()
             audit.warning("command denied")
             respond(text="Not authorized.", response_type="ephemeral")
@@ -163,7 +167,7 @@ def main(shutdown_requested=None):
             except (PermissionError, RuntimeError):
                 respond(text="Retry unavailable.", response_type="ephemeral")
                 return
-            submit_inference(router, original, body, respond, audit, root_id=parts[1])
+            submit_inference(router, original, body, respond, audit, root_id=parts[1], command_trace=trace)
             return
         if question.strip().lower().split()[:1] in [["history"], ["metrics"], ["diagnostics"], ["performance"]]:
             ack()
@@ -223,7 +227,7 @@ def main(shutdown_requested=None):
                 respond(text="Conversational intelligence is not configured.", response_type="ephemeral")
                 return
             from async_inference import submit_inference
-            submit_inference(router, question, body, respond, audit)
+            submit_inference(router, question, body, respond, audit, command_trace=trace)
             return
         result = report(question, repos, token)
         respond(text=result, blocks=blocks(result, body.get('text', '')), response_type="ephemeral")
