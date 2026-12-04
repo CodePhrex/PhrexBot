@@ -258,15 +258,22 @@ def main(shutdown_requested=None):
     from resource_audit import start_resource_audit
     resource_audit_stop = start_resource_audit(audit)
     from service_shutdown import run_socket
+    from lifecycle_intelligence import Lifecycle
+    lifecycle = Lifecycle(app.client, team, router is not None, len(repos), shutdown_requested is not None, audit)
+    clean_exit = False
     try:
         factory = lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"])
         stops = (resource_stop, log_stop, retention_stop, resource_audit_stop)
         if shutdown_requested is None:
-            run_socket(factory, stops)
+            run_socket(factory, stops, on_connected=lifecycle.connected)
         else:
             from async_inference import registry as inference_registry
             from shutdown_controller import run_controlled
-            run_controlled(factory, stops, shutdown_requested, inference_registry)
+            run_controlled(factory, stops, shutdown_requested, inference_registry, on_connected=lifecycle.connected)
+        clean_exit = True
+    except KeyboardInterrupt:
+        clean_exit = shutdown_requested is None
+        raise
     except Exception:
         audit.error("Application runtime failed")
         raise
@@ -276,6 +283,7 @@ def main(shutdown_requested=None):
         log_stop.set()
         retention_stop.set()
         audit.info("Application runtime stopped")
+        lifecycle.finished(clean_exit)
 
 if __name__ == "__main__":
     from runtime_lock import runtime_lock, AlreadyRunning
