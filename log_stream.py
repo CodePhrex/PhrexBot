@@ -11,9 +11,27 @@ from runtime_logging import EVENTS
 
 LINE = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) (INFO|WARNING|ERROR|CRITICAL|DEBUG) (.+)")
 def log_payload(name, line):
-    """Operational logs deliberately bypass decorative presentation."""
-    return {"text": name + " | " + line, "mrkdwn": False,
-            "unfurl_links": False, "unfurl_media": False}
+    """Render only already-approved events; no expansion of forwarding scope."""
+    from chroma import accent
+    from visual_presentation import plain_sections, context
+    if name not in ("runtime.log", "application.log") or not approved(line):
+        raise ValueError("Unapproved operational log event")
+    stamp, level, message = LINE.fullmatch(line).groups()
+    if level in ("ERROR", "CRITICAL") or message in ("command denied", "Application runtime failed"):
+        tone = "critical"
+    elif message.startswith("Runtime exited with code ") and int(message.rsplit(" ", 1)[1]) != 0:
+        tone = "critical"
+    elif level == "WARNING" or message in ("natural intelligence unavailable", "Discovery notification unavailable"):
+        tone = "warning"
+    elif message in ("Application runtime starting", "Application runtime stopped", "Runtime launch requested") or message.startswith("Runtime exited with code "):
+        tone = "transition"
+    elif message == "authorized command received":
+        tone = "operational"
+    else:
+        tone = "neutral"
+    return accent({"text": name + " | " + line, "mrkdwn": False,
+                   "unfurl_links": False, "unfurl_media": False,
+                   "blocks": [*plain_sections(message), context(stamp + " | " + level + " | " + name)]}, tone)
 
 def approved(line):
     m = LINE.fullmatch(line)
