@@ -10,6 +10,11 @@ from datetime import datetime
 from runtime_paths import data_root
 
 STYLES = {
+    "provider_attempt_started": ("ROUTE", "🟣", "35"),
+    "provider_attempt_completed": ("DONE", "✅", "32"),
+    "provider_attempt_failed": ("ERROR", "🔴", "31"),
+    "provider_model_selected": ("MODEL", "🧠", "35"),
+    "provider_fallback": ("FALLBACK", "🟡", "33"),
     "command_received": ("CMD", "🔵", "36"),
     "workspace_authorization_granted": ("AUTH", "🔒", "35"),
     "workspace_authorization_denied": ("DENIED", "🚫", "31"),
@@ -57,6 +62,9 @@ def render(obj, *, color=False, emoji=False, utc=False):
               "actor=" + safe(obj.get("actor_id")), "role=" + safe(obj.get("role")),
               "cmd=" + safe(obj.get("command")), "ref=" + safe(obj.get("request_id")),
               "elapsed=" + safe(obj.get("elapsed_ms")) + "ms"]
+    for key in ("engine", "model", "failure_code", "duration_ms", "queue_ms"):
+        if key in obj:
+            fields.append(key + "=" + safe(obj[key]))
     params = obj.get("arguments")
     if isinstance(params, dict):
         for key in ("project", "days", "target_request", "mode"):
