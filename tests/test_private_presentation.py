@@ -25,7 +25,9 @@ class PresentationTests(unittest.TestCase):
         p = circuit_final_payload(answer, "abcdef", 2.0)
         self.assertEqual(p["text"], answer)
         self.assertEqual(p["response_type"], "ephemeral")
-        self.assertNotIn("https://codephrex.com", str(p["blocks"]))
-        self.assertNotIn("END OF TRANSMISSION", str(p["blocks"]))
-        self.assertIn("Ref cdef", str(p["blocks"][-1]))
-        self.assertTrue(any(b.get("text", {}).get("type") == "plain_text" and "print(1)" in b["text"]["text"] for b in p["blocks"]))
+        self.assertEqual(p["attachments"][0]["color"], "#8B5CF6")
+        blocks = p["attachments"][0]["blocks"]
+        self.assertNotIn("https://codephrex.com", str(blocks))
+        self.assertNotIn("END OF TRANSMISSION", str(blocks))
+        self.assertIn("Ref cdef", str(blocks[-1]))
+        self.assertTrue(any(b.get("text", {}).get("type") == "plain_text" and "print(1)" in b["text"]["text"] for b in blocks))
