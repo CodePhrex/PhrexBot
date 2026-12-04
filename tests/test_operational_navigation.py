@@ -19,7 +19,13 @@ class OperationalNavigationTests(unittest.TestCase):
             url=row["accessory"]["url"]
             for suffix in ("","/pulls","/actions","/releases"):
                 self.assertIn("<"+url+suffix+"|",row["text"]["text"])
-        self.assertIn("https://codephrex.com",str(p["blocks"]))
+        self.assertNotIn("https://codephrex.com",str(p["blocks"]))
+        self.assertNotIn("END OF TRANSMISSION",str(p["blocks"]))
+        self.assertEqual(p["blocks"][0]["text"]["text"], "PHREX Intelligence")
+        self.assertIn("Repositories: 3", str(p["blocks"]))
+        self.assertIn("Passed: 1", str(p["blocks"]))
+        self.assertIn("Failed: 1", str(p["blocks"]))
+        self.assertIn("Pending: 1", str(p["blocks"]))
         self.assertIn("Ref 3456",str(p["blocks"][-1]))
 
     def test_untrusted_text_stays_literal(self):
@@ -37,3 +43,8 @@ class OperationalNavigationTests(unittest.TestCase):
         self.assertLessEqual(len(p["blocks"]),50)
         self.assertIn("Additional rows omitted",str(p["blocks"]))
         self.assertEqual(p["text"],report)
+
+    def test_blank_lines_and_unknown(self):
+        p = self.payload("CODEPHREX | COMMAND CENTER\n\nx: Latest workflow: No workflow runs returned; open PRs present | https://github.com/CodePhrex/Alpha")
+        self.assertIn("Unknown: 1", str(p["blocks"]))
+        self.assertIn(":white_circle:", str(p["blocks"]))
