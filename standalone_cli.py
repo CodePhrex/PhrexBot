@@ -9,6 +9,7 @@ from time import monotonic
 from standalone_capabilities import COMMANDS
 from standalone_conversation import Conversation
 from standalone_telemetry import Heartbeat, InferenceStats, banner
+from standalone_chroma import role_line, role_prefix, user_prompt
 from contextlib import nullcontext
 from standalone_session import local_session, project_inventory
 import standalone_neural_core as neural_core
@@ -131,7 +132,7 @@ def run_terminal(args,port,credential):
     print("Type help for available commands; exit to leave.")
     while True:
         try:
-            command=input("PHREX > ")
+            command=input(user_prompt(color))
         except (EOFError,KeyboardInterrupt):
             print()
             return 0
@@ -193,12 +194,11 @@ def run_neural_terminal(args):
         stats=InferenceStats()
         first=None
         heartbeat=None
-        bar="\x1b[36m│\x1b[0m" if color else "│"
+        bar=role_prefix("PHREX",color)
         if not args.json:
-            print(bar+" PHREX | Neural Core — "+neural_core.MODEL,flush=True)
-            print(bar+" Processing — verifying model and awaiting response...",flush=True)
+            print(role_line("PROCESSING","Verifying model and awaiting response...",color),flush=True)
             if sys.stdout.isatty():
-                heartbeat=Heartbeat(lambda message: print(bar+" "+message,flush=True))
+                heartbeat=Heartbeat(lambda message: print(role_line("PROCESSING",message,color),flush=True))
                 heartbeat.start()
         options={"num_predict":args.tokens or 256,"keep_alive":args.keep_alive or "2m"}
         if conversation is not None:
@@ -213,7 +213,8 @@ def run_neural_terminal(args):
                     if heartbeat is not None:
                         heartbeat.close()
                     if not args.json:
-                        print(bar+f" First response · {first:.1f}s",flush=True)
+                        print(role_line("TELEMETRY",f"First response: {first:.1f}s",color),flush=True)
+                        print(role_line("PHREX","Neural Core - "+neural_core.MODEL,color),flush=True)
                         print(bar+" ",end="",flush=True)
                 pieces.append(fragment)
                 if not args.json:
@@ -224,7 +225,7 @@ def run_neural_terminal(args):
             if heartbeat is not None:
                 heartbeat.close()
             if not args.json:
-                print("\n"+bar+" Request interrupted; provider cancellation not confirmed.",flush=True)
+                print("\n"+role_line("WARNING","Request interrupted; provider cancellation not confirmed.",color),flush=True)
             else:
                 print(render(CommandResult("unavailable","PHREX | Interrupted","warning","Request interrupted."),json_output=True))
             return 130
@@ -232,7 +233,7 @@ def run_neural_terminal(args):
             if heartbeat is not None:
                 heartbeat.close()
             if not args.json:
-                print("\n"+bar+" Inference incomplete — local provider unavailable or response limit reached.",flush=True)
+                print("\n"+role_line("ERROR","Inference incomplete - local provider unavailable or response limit reached.",color),flush=True)
             else:
                 print(render(CommandResult("unavailable","PHREX | Neural Core unavailable","warning","Local inference incomplete."),json_output=True))
             return 1
@@ -246,7 +247,9 @@ def run_neural_terminal(args):
             print(render(CommandResult("ok","PHREX | Neural Core — "+neural_core.MODEL,"operational","".join(pieces)),json_output=True))
         else:
             details=stats.summary()
-            print("\n"+bar+f" Complete · {monotonic()-started:.1f}s · {neural_core.MODEL}"+(" · "+details if details else ""),flush=True)
+            print("\n"+role_line("SUCCESS",f"Complete: {monotonic()-started:.1f}s",color),flush=True)
+            if details:
+                print(role_line("TELEMETRY",details,color),flush=True)
         return 0
     if args.command:
         return run(" ".join(args.command))
@@ -255,7 +258,7 @@ def run_neural_terminal(args):
     print("Type help for commands; clear resets context; Ctrl+C interrupts a request; exit to leave.")
     while True:
         try:
-            command=input("PHREX > ")
+            command=input(user_prompt(color))
         except (EOFError,KeyboardInterrupt):
             print()
             return 0
