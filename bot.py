@@ -153,6 +153,13 @@ def main(shutdown_requested=None):
             respond(text="Not authorized.", response_type="ephemeral")
             return
         question = body.get("text", "")
+        from memory_commands import ACTIONS, memory_command
+        if question.strip().lower().split()[:1] and question.strip().lower().split()[0] in ACTIONS:
+            ack()
+            result = memory_command(question, body, team, administrators)
+            audit.info("memory command handled")
+            respond(text=result or "Invalid memory command.", response_type="ephemeral", mrkdwn=False)
+            return
         if question.strip().lower() in ("", "help"):
             ack()
             respond(text=HELP, blocks=help_blocks(), response_type="ephemeral")
