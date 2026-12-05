@@ -8,7 +8,7 @@ def project_report(command, repos, token, *, fetch, snapshot, help_text):
     if action == "help":
         return help_text
     if action == "tasks":
-        return snapshot() if len(parts) == 1 else HELP
+        return snapshot() if len(parts) == 1 else help_text
     if action not in {"status", "builds", "progress", "digest", "alerts", "approvals", "security"} or len(parts) > 2:
         return help_text
     if len(parts) == 2 and parts[1] not in repos:
