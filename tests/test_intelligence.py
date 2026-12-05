@@ -33,3 +33,6 @@ def setUpModule():
     _admission_fixture = admission_patch("inference_admission.psutil.virtual_memory", return_value=AdmissionMock(percent=50, available=2*1024**3))
     _admission_fixture.start()
     unittest.addModuleCleanup(_admission_fixture.stop)
+    cpu_fixture = admission_patch("inference_admission.psutil.cpu_percent", return_value=10.0)
+    cpu_fixture.start()
+    unittest.addModuleCleanup(cpu_fixture.stop)
