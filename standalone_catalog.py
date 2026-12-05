@@ -2,7 +2,7 @@
 from command_reference import GROUPS
 
 LOCAL = {"help", "capabilities", "model", "clear", "ask"}
-SESSION = ("/sessions", "/new", "/open", "/rename", "/delete", "/history", "/status")
+SESSION = ("/sessions", "/new", "/open", "/rename", "/delete", "/history", "/status", "/credentials")
 PROJECT = {"status", "builds", "progress", "digest", "alerts", "approvals", "security"}
 
 def reserved(command):

@@ -304,9 +304,11 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 if session_command(command): continue
                 if command.lower() in ("clear","/clear"):
                     h.clear(); h.add("SYSTEM","Session history and model context cleared."); persist(); continue
+                if command.lower()=="/credentials":
+                    h.add("SYSTEM","Credential source: "+getattr(args,"credential_source","not applicable")+"\nUse --remember-token to save, --prompt-token to bypass, or --forget-token alone to remove. Restart to reauthenticate."); continue
                 if command.lower() in ("capabilities","/status"):
                     result=service_status()
-                    h.add("SYSTEM",session_status(project_dispatch is not None,gateway_state,store is not None,result.text)); continue
+                    h.add("SYSTEM",session_status(project_dispatch is not None,gateway_state,store is not None,result.text)+"\nCredential source: "+getattr(args,"credential_source","not applicable")); continue
                 if command.lower().split()[0] in ("help","/help","/history"):
                     h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)); continue
                 if command.lower()=="health":
