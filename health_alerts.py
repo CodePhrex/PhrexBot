@@ -17,8 +17,9 @@ def deliver(client, channel, result):
     message = alert_text(result)
     if message is None:
         return False
-    response = client.chat_postMessage(channel=channel, text=message, mrkdwn=False,
-                                       unfurl_links=False, unfurl_media=False)
+    from ascii_presentation import connect_log
+    response = client.chat_postMessage(channel=channel, **connect_log(dict(text=message, mrkdwn=False,
+                                       unfurl_links=False, unfurl_media=False)))
     if not response.get("ok"):
         raise RuntimeError("Alert delivery failed")
     return True

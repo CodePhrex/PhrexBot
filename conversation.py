@@ -46,9 +46,9 @@ def register_conversation(app, team, administrators, model):
             slots.release()
         try:
             channel = client.conversations_open(users=user)['channel']['id']
-            client.chat_postMessage(channel=channel, text=answer, mrkdwn=False, parse='none',
-                link_names=False, unfurl_links=False, unfurl_media=False,
-                blocks=[{'type':'section','text':{'type':'plain_text','text':answer[:2900]}}])
+            from ascii_presentation import connect
+            client.chat_postMessage(channel=channel, **connect(dict(text=answer, mrkdwn=False, parse='none',
+                link_names=False, unfurl_links=False, unfurl_media=False)))
         except Exception:
             logger.warning('Phrex private delivery unavailable')
     app.event('app_mention')(handle)

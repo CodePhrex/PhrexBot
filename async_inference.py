@@ -10,7 +10,7 @@ from execution_registry import ExecutionRegistry
 registry = ExecutionRegistry()
 from retry_policy import RetryPolicy
 retry_policy = RetryPolicy()
-from private_presentation import final_payload
+from private_presentation import circuit_final_payload as final_payload
 from execution_deadline import check_deadline, ExecutionCancelled
 from execution_telemetry import record_execution
 from queue_analytics import admissions
@@ -18,8 +18,11 @@ from queue_analytics import admissions
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="phrex-inference")
 _slots = BoundedSemaphore(3)
 
-def submit_inference(router, question, body, respond, audit, root_id=None):
-    request_id = uuid4().hex[:12]
+def submit_inference(router, question, body, respond, audit, root_id=None, command_trace=None):
+    request_id = command_trace.request_id if command_trace is not None else uuid4().hex[:12]
+    def trace(event, **fields):
+        if command_trace is not None:
+            command_trace.emit(event, **fields)
     accepted = monotonic()
     def rollback():
         if root_id:
@@ -27,6 +30,7 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
     if not _slots.acquire(blocking=False):
         admissions.record(body.get('team_id'), body.get('user_id'), False)
         rollback()
+        trace('queue_rejected')
         respond(text="Phrex intelligence queue is full. Please retry shortly.", response_type="ephemeral")
         return
     try:
@@ -38,6 +42,7 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
         respond(text='Request registration unavailable.', response_type='ephemeral')
         return
     admissions.record(body.get('team_id'), body.get('user_id'), True)
+    trace('execution_queued')
     def checkpoint():
         check_deadline(registry.inspect(request_id, body.get('team_id'), body.get('user_id')))
     def work():
@@ -52,7 +57,10 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
                     return
                 remaining -= 1
                 try:
-                    respond(text=f':phrex-pending: *Processing* | {stage} | Ref `{request_id[-4:]}`', response_type='ephemeral')
+                    from visual_presentation import header, context, plain_sections
+                    respond(text=f'Processing | {stage} | Ref {request_id[-4:]}',
+                            blocks=[header("PHREX · Processing"), *plain_sections(stage),
+                                    context(f"Ref {request_id[-4:]}")], response_type='ephemeral')
                 except Exception:
                     audit.warning('natural progress delivery unavailable')
         outcome = 'failed'
@@ -60,6 +68,7 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
         failure_code = 'internal'
         try:
             registry.transition(request_id, 'executing')
+            trace('execution_started')
             def progress(stage):
                 checkpoint()
                 notify(stage)
@@ -73,7 +82,9 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
                     progress('Generating response')
             try:
                 checkpoint()
-                answer = router.answer(question, body, progress=progress, on_chunk=on_chunk)
+                from provider_audit import audit_scope
+                with audit_scope(trace):
+                    answer = router.answer(question, body, progress=progress, on_chunk=on_chunk)
                 checkpoint()
                 outcome = 'completed'
                 failure_code = None
@@ -123,6 +134,7 @@ def submit_inference(router, question, body, respond, audit, root_id=None):
                     retry_policy.finish(root_id, not retryable)
             finally:
                 _slots.release()
+            trace('execution_' + outcome, failure_code=failure_code, duration_ms=int((monotonic()-started)*1000), queue_ms=int((started-accepted)*1000))
             record_execution(request_id, body.get('team_id'), body.get('user_id'), outcome, started-accepted, monotonic()-started, audit, failure_code)
             audit.info("Inference elapsed seconds: %.2f", monotonic()-started)
     try:

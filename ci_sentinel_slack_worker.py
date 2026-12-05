@@ -7,6 +7,28 @@ from slack_sdk.errors import SlackApiError
 from ci_sentinel import IncidentStore
 from ci_sentinel_outbox import SlackOutbox, CHANNEL
 from ci_sentinel_lifecycle_worker import cycle as lifecycle_cycle
+from circuit_presentation import console, module
+
+def notification_blocks(text):
+    # Delivery-only styling: original outbox text and acknowledgement remain authoritative.
+    lines=text.splitlines()
+    sections=[]
+    pending=[]
+    for line in lines:
+        if len(line)>1800:
+            return []
+        candidate=module('CI SENTINEL // OBSERVED EVENT',pending+[line])
+        if len(candidate)>2400 and pending:
+            sections.append(module('CI SENTINEL // OBSERVED EVENT',pending))
+            pending=[]
+        pending.append(line)
+    if pending:
+        sections.append(module('CI SENTINEL // OBSERVED EVENT',pending))
+    chunks=console(sections)
+    if len(chunks)>50:
+        return []
+    return [{'type':'rich_text','elements':[{'type':'rich_text_preformatted','elements':[{'type':'text','text':p}]}]} for p in chunks]
+
 
 def acceptance(send):
     """One labeled transport probe; never creates or modifies incidents."""
@@ -31,7 +53,9 @@ def main():
     client=WebClient(token=token,timeout=15,retry_handlers=[])
     def send(channel,text):
         try:
-            return client.chat_postMessage(channel=channel,text=text,unfurl_links=False,unfurl_media=False).data
+            blocks=notification_blocks(text)
+            options={'blocks':blocks} if blocks else {}
+            return client.chat_postMessage(channel=channel,text=text,unfurl_links=False,unfurl_media=False,**options).data
         except SlackApiError as exc:
             if exc.response.status_code==429:
                 return {"ok":False,"error":"ratelimited","retry_after":exc.response.headers.get("Retry-After",60)}

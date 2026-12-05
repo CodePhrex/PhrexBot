@@ -73,6 +73,15 @@ def status_summary(lines):
         {"type": "plain_text", "text": f"No open PRs\n{counts['clear']}"},
         {"type": "plain_text", "text": f"Other / unavailable\n{counts['unknown']}"}]}
 
+def digest_circuit(output):
+    """Frame the digest while preserving native repository navigation and metadata."""
+    from circuit_presentation import masthead, module, spine, footer
+    from ascii_presentation import literal_block
+    return [*output[:2], literal_block(masthead()+"\n"+spine()+"\n"+module("EXECUTIVE DIGEST",[
+        "Repository workflow and pull request snapshot",
+        "Results reflect returned data, not overall project health.",
+    ])), *output[2:-2], literal_block(spine()+"\n"+footer()), *output[-2:]] if len(output)+2 <= 50 else output
+
 def blocks(text, command='help'):
     heading, classification = template_for(command)
     output = [{"type": "header", "text": {"type": "plain_text", "text": heading}}]
@@ -100,4 +109,4 @@ def blocks(text, command='help'):
         output.append({"type": "section", "text": {"type": "plain_text", "text": "Additional rows omitted; filter by project."}})
     output.append({"type": "context", "elements": [{"type": "plain_text", "text": DIVISION.upper() + " | " + classification}]})
     output.append({"type": "context", "elements": [{"type": "mrkdwn", "text": command_emoji(command) + " " + TAGLINE}, {"type": "plain_text", "text": "Read-only snapshot | " + datetime.now(timezone.utc).isoformat(timespec="seconds")}]})
-    return output
+    return digest_circuit(output) if command == 'digest' else output

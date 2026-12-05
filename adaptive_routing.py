@@ -141,6 +141,8 @@ def local_public_answer(local, question, **identity):
                 or local.model == "llama3.2:latest"
                 or str(exc) not in ("Local inference unavailable", "Local inference returned no answer")):
             raise
+        from provider_audit import emit
+        emit("provider_fallback", engine="Neural Core")
         return LocalIntelligence("llama3.2:latest").answer(question, {}, **identity)
 
 

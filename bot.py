@@ -116,7 +116,7 @@ def report(command, repos, token):
 
 from renderer import blocks
 
-def main():
+def main(shutdown_requested=None):
     from slack_bolt import App
     from slack_bolt.adapter.socket_mode import SocketModeHandler
     team = os.environ["SLACK_TEAM_ID"]
@@ -139,12 +139,27 @@ def main():
     from natural import NaturalRouter, is_natural
     @app.command("/phrex")
     def phrex(ack, body, respond):
-        if not authorized(body, team, users):
+        from visual_presentation import native_respond
+        from command_audit import CommandAudit
+        allowed = authorized(body, team, users)
+        trace = CommandAudit(body, repos, allowed, body.get("user_id") in administrators)
+        ack = trace.delivery(ack, "slack_acknowledged")
+        from chroma import command_tone
+        tone = command_tone(body.get("text", "")) if allowed else "critical"
+        respond = trace.delivery(native_respond(respond, tone), "slack_response_delivered")
+        if not allowed:
             ack()
             audit.warning("command denied")
             respond(text="Not authorized.", response_type="ephemeral")
             return
         question = body.get("text", "")
+        from memory_commands import ACTIONS, memory_command
+        if question.strip().lower().split()[:1] and question.strip().lower().split()[0] in ACTIONS:
+            ack()
+            result = memory_command(question, body, team, administrators)
+            audit.info("memory command handled")
+            respond(text=result or "Invalid memory command.", response_type="ephemeral", mrkdwn=False)
+            return
         if question.strip().lower() in ("", "help"):
             ack()
             respond(text=HELP, blocks=help_blocks(), response_type="ephemeral")
@@ -161,7 +176,7 @@ def main():
             except (PermissionError, RuntimeError):
                 respond(text="Retry unavailable.", response_type="ephemeral")
                 return
-            submit_inference(router, original, body, respond, audit, root_id=parts[1])
+            submit_inference(router, original, body, respond, audit, root_id=parts[1], command_trace=trace)
             return
         if question.strip().lower().split()[:1] in [["history"], ["metrics"], ["diagnostics"], ["performance"]]:
             ack()
@@ -173,8 +188,8 @@ def main():
             ack()
             from provider_commands import provider_report
             result = provider_report(question, user=body.get("user_id"), team=body.get("team_id"), expected_team=team, administrators=administrators, cloud=getattr(router, "cloud", None))
-            from provider_presentation import provider_payload
-            respond(**provider_payload(result))
+            from provider_presentation import circuit_provider_payload
+            respond(**circuit_provider_payload(result))
             return
         if question.strip().lower() in ("health inference", "health inference result"):
             ack()
@@ -199,7 +214,7 @@ def main():
         from instant_response import instant_response
         immediate = instant_response(question, user=body.get("user_id"), administrators=administrators)
         if immediate is not None:
-            ack({"response_type": "ephemeral", "text": immediate})
+            ack({"response_type": "ephemeral", "text": immediate, "mrkdwn": False})
             audit.info("authorized instant response")
             return
         ack()
@@ -221,13 +236,15 @@ def main():
                 respond(text="Conversational intelligence is not configured.", response_type="ephemeral")
                 return
             from async_inference import submit_inference
-            submit_inference(router, question, body, respond, audit)
+            submit_inference(router, question, body, respond, audit, command_trace=trace)
             return
         result = report(question, repos, token)
         respond(text=result, blocks=blocks(result, body.get('text', '')), response_type="ephemeral")
     model = os.getenv("PHREX_OLLAMA_MODEL", "").strip()
     administrators = {u.strip() for u in os.getenv("PHREX_ADMIN_USERS", "").split(",") if u.strip() and u.strip() != "*"}
     router = NaturalRouter(model, team, administrators, repos, token, report) if model and administrators else None
+    from app_home import register_home
+    register_home(app, team, users, administrators)
     if model and administrators:
         from conversation import register_conversation
         register_conversation(app, team, administrators, model)
@@ -236,7 +253,8 @@ def main():
         def notify(count):
             for admin in administrators:
                 try:
-                    app.client.chat_postMessage(channel=admin,text=f"Phrex repository discovery: {count} newly indexed repositories. Initial indexing may include existing projects.",mrkdwn=False)
+                    from ascii_presentation import connect
+                    app.client.chat_postMessage(channel=admin, **connect(dict(text=f"Phrex repository discovery: {count} newly indexed repositories. Initial indexing may include existing projects.",mrkdwn=False)))
                 except Exception:
                     audit.warning("Discovery notification unavailable")
         start_discovery(os.environ["PHREX_PROJECT_DB"], token, notify)
@@ -246,17 +264,35 @@ def main():
     log_stop = start_log_stream(app.client, team)
     from resource_intelligence import start_resource_monitor
     resource_stop = start_resource_monitor(app.client, team, audit)
+    from resource_audit import start_resource_audit
+    resource_audit_stop = start_resource_audit(audit)
     from service_shutdown import run_socket
+    from lifecycle_intelligence import Lifecycle
+    lifecycle = Lifecycle(app.client, team, router is not None, len(repos), shutdown_requested is not None, audit)
+    clean_exit = False
     try:
-        run_socket(lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"]), (resource_stop, log_stop, retention_stop))
+        factory = lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"])
+        stops = (resource_stop, log_stop, retention_stop, resource_audit_stop)
+        if shutdown_requested is None:
+            run_socket(factory, stops, on_connected=lifecycle.connected)
+        else:
+            from async_inference import registry as inference_registry
+            from shutdown_controller import run_controlled
+            run_controlled(factory, stops, shutdown_requested, inference_registry, on_connected=lifecycle.connected)
+        clean_exit = True
+    except KeyboardInterrupt:
+        clean_exit = shutdown_requested is None
+        raise
     except Exception:
         audit.error("Application runtime failed")
         raise
     finally:
+        resource_audit_stop.set()
         resource_stop.set()
         log_stop.set()
         retention_stop.set()
         audit.info("Application runtime stopped")
+        lifecycle.finished(clean_exit)
 
 if __name__ == "__main__":
     from runtime_lock import runtime_lock, AlreadyRunning

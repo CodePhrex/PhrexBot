@@ -90,3 +90,18 @@ def body_sections(body):
     if len(elements) > 40 or sum(len(inline_elements(line)) for line in lines) > 100:
         return plain_sections(body)
     return [{"type": "rich_text", "elements": elements}]
+
+
+def native_respond(respond, tone=None):
+    """Deliver prepared blocks unchanged; render unstructured replies literally."""
+    def wrapped(*args, **kwargs):
+        if not args and not kwargs.get("blocks") and isinstance(kwargs.get("text"), str):
+            value = kwargs["text"]
+            if value.strip() and len(value) <= 12000:
+                kwargs["blocks"] = plain_sections(value)
+            kwargs["mrkdwn"] = False
+        if not args and tone is not None:
+            from chroma import accent
+            kwargs = accent(kwargs, tone)
+        return respond(*args, **kwargs)
+    return wrapped

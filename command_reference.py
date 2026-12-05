@@ -3,20 +3,55 @@ import json
 
 GROUPS = json.loads("[[\"Project intelligence\",[[\"status [project]\",\"Open PR presence and repository navigation.\",\"status\",\"Projects reported; open PRs present; repository links.\"],[\"builds [project]\",\"Latest workflow status or conclusion.\",\"builds\",\"Project: success / in_progress / unavailable.\"],[\"progress [project]\",\"Latest returned commit.\",\"progress\",\"Project: Latest commit abc1234.\"],[\"digest [project]\",\"Workflow and PR overview.\",\"digest\",\"Latest workflow: success; no open PRs.\"],[\"alerts [project]\",\"Failures among latest 10 completed workflows.\",\"alerts\",\"Failed/action-required runs; investigation links.\"],[\"approvals [project]\",\"First 10 open PRs, excluding drafts; not a mergeability verdict.\",\"approvals\",\"PR #42 (1 requested reviewers/teams).\"],[\"security [project]\",\"Up to 10 open Dependabot alerts, subject to permissions.\",\"security\",\"Open alerts: 2; high: 1, low: 1.\"],[\"tasks\",\"Read configured local task snapshot, not live task telemetry.\",\"tasks\",\"Snapshot timestamp; task names and status; stale warning if applicable.\"],[\"dashboard\",\"Administrator: executive project and task overview.\",\"dashboard\",\"Executive intelligence sections and repository links.\"]]],[\"Execution controls\",[[\"queue\",\"Your queued requests.\",\"queue\",\"Request ID; queued; elapsed seconds.\"],[\"executing\",\"Your active or generating requests.\",\"executing\",\"Request ID; executing; elapsed seconds.\"],[\"health\",\"Your request health; administrators receive production health.\",\"health\",\"Handler responsive; or production health sections.\"],[\"cancel <ID>\",\"Request cancellation of your own execution at a checkpoint.\",\"cancel abc123def456\",\"Cancellation requested or request unavailable.\"],[\"retry <ID>\",\"Administrator: retry an eligible owned request.\",\"retry abc123def456\",\"New execution progress or Retry unavailable.\"],[\"health inference\",\"Administrator: start local inference diagnostic.\",\"health inference\",\"Diagnostic started; reference ID.\"],[\"health inference result\",\"Administrator: retrieve your latest diagnostic in this runtime.\",\"health inference result\",\"Running, completed diagnostic, or no result.\"]]],[\"History and performance\",[[\"history\",\"Your latest 20 retained executions.\",\"history\",\"ID; UTC timestamp; outcome; queue and execution seconds.\"],[\"metrics [days]\",\"Your execution statistics; default 7, range 1–30.\",\"metrics 14\",\"Recorded executions; outcomes; completion rate; latency.\"],[\"diagnostics [days]\",\"Your metrics, failure codes and heuristic guidance; 1–30 days, default 7.\",\"diagnostics 7\",\"Failure codes; admission observations; guidance.\"],[\"performance [days]\",\"Your metrics and heuristic recommendations; 1–30 days, default 7.\",\"performance 30\",\"Completion rate; latency percentiles; recommendations.\"]]],[\"Provider intelligence — administrator\",[[\"providers\",\"Configured intelligence providers and runtime order.\",\"providers\",\"Configuration; supported providers; Neural Core.\"],[\"providers health\",\"Configuration and circuit state; not a live readiness probe.\",\"providers health\",\"Provider circuits and configuration.\"],[\"providers quota\",\"Local reservation estimates and recorded token usage; not billing data.\",\"providers quota\",\"Remaining requests and reserved-token capacity.\"],[\"providers metrics\",\"Seven-day historical provider performance.\",\"providers metrics\",\"Completed/attempted; median and p95 latency.\"],[\"providers timing\",\"Recorded inference timing observations.\",\"providers timing\",\"Timing report or observations unavailable.\"],[\"providers benchmark\",\"Send one public greeting per eligible configured cloud provider; may consume quota.\",\"providers benchmark\",\"Provider: response generated; elapsed milliseconds.\"],[\"providers dashboard\",\"Unified provider, quota, timing and feature status.\",\"providers dashboard\",\"Unified Intelligence Dashboard sections.\"]]],[\"Conversational intelligence\",[[\"<question>\",\"Administrator: ask a natural-language question; configured inference required.\",\"Give me a project status update\",\"Evidence-based response or availability notice.\"],[\"hello / hi / hey / thanks / thank you\",\"Administrator: instant greeting or acknowledgment; use one phrase.\",\"hello\",\"Hello. Systems online. Ready to assist.\"],[\"help\",\"Display this command reference; empty command also works.\",\"help\",\"Categorized command guide.\"]]]]")
 
+GROUPS.append(["Neural Memory — administrator",[["teach subject | information","Administrator: save personal knowledge; opt-in storage required.","teach DNS | DNS resolves names","Saved entry ID."],["remember subject | information","Administrator: same as teach.","remember Networking | Example fact","Saved entry ID."],["recall subject","Administrator: search personal knowledge; previews only.","recall DNS","Matching entries and IDs."],["correct ID | information","Administrator: replace owned entry content.","correct 0123456789abcdef0123456789abcdef | Fix","Corrected or unavailable."],["forget ID confirm","Administrator: delete owned entry from active database; backups may retain copies.","forget 0123456789abcdef0123456789abcdef confirm","Removed or unavailable."],["knowledge","Administrator: count personal entries.","knowledge","Personal entry count."],["memory status","Administrator: report personal entry count.","memory status","Personal entry count or disabled."]]])
+
+GROUPS.append(["Document ingestion — administrator",[["ingest filename","Administrator: import a supported local text file.","ingest network.md","Document ID and new chunk count."],["ingest status","Administrator: inspect ingestion availability.","ingest status","Configured or disabled."],["inbox","Administrator: inspect inbox availability.","inbox","Configured or unavailable."],["documents [history]","Administrator: list up to ten imported documents.","documents history","Document IDs and filenames."],["documents remove ID confirm","Administrator: remove document knowledge; retain file.","documents remove ID confirm","Removed or unavailable."]]])
+
+GROUPS.append(["Knowledge retrieval — administrator", [["search subject", "Administrator: ranked local knowledge search; opt-in required.", "search DNS", "Ranked personal knowledge previews and IDs."]]])
+
+from textwrap import wrap
+from html import escape
+from circuit_presentation import console, module
+
 INTRO = "PHREX | Command Reference\nAll commands require workspace authorization. Administrator commands require additional access. [project] is an optional configured alias; omit it for all configured projects. [days] is optional. Use the full 12-character request ID for cancel/retry. Outputs below are illustrative; actual data and availability vary."
+WIDTH = 68
+
+def panel(title, lines):
+    border = "+" + "-" * WIDTH + "+"
+    result = [border]
+    for line in [title, None, *lines]:
+        if line is None:
+            result.append(border)
+        else:
+            for part in wrap(line, width=WIDTH-2, break_long_words=True, break_on_hyphens=False) or [""]:
+                result.append("| " + part.ljust(WIDTH-2) + " |")
+    return "\n".join(result + [border])
 
 def entry(row):
     syntax, purpose, example, output = row
     return f"/phrex {syntax}\nUse: {purpose}\nExample: /phrex {example}\nExpected: {output}"
 
+def panels():
+    yield panel("CODEPHREX | PHREX COMMAND CENTER", [
+        "https://codephrex.com", f"{sum(len(rows) for _, rows in GROUPS)} command entries",
+        *INTRO.splitlines()])
+    for title, rows in GROUPS:
+        # One command per panel avoids Slack section limits on large categories.
+        for i, row in enumerate(rows, 1):
+            yield panel(f"{title} [{i}/{len(rows)}]", entry(row).splitlines())
+
 def help_text():
-    return INTRO + "\n\n" + "\n\n".join(title + "\n" + "\n\n".join(map(entry, rows)) for title, rows in GROUPS)
+    return "\n\n".join(panels())
 
 def help_blocks():
-    result = [{"type":"header","text":{"type":"plain_text","text":"PHREX | Command Reference"}}, {"type":"section","text":{"type":"plain_text","text":INTRO.split("\\n",1)[-1]}}]
+    sections=[module("COMMAND REFERENCE", [
+        f"{sum(len(rows) for _,rows in GROUPS)} command entries",
+        *[line for paragraph in INTRO.splitlines()
+          for line in wrap(paragraph,width=WIDTH-2,break_long_words=False)]])]
     for title, rows in GROUPS:
-        result.append({"type":"divider"})
-        result.append({"type":"header","text":{"type":"plain_text","text":title}})
-        for row in rows:
-            result.append({"type":"section","text":{"type":"plain_text","text":entry(row)}})
-    return result
+        for i, item in enumerate(rows,1):
+            sections.append(module(f"{title} [{i}/{len(rows)}]",
+                [line for paragraph in entry(item).splitlines()
+                 for line in wrap(paragraph,width=WIDTH-2,break_long_words=False,break_on_hyphens=False)]))
+    return [{"type":"rich_text","elements":[{"type":"rich_text_preformatted",
+        "elements":[{"type":"text","text":p}]}]} for p in console(sections)]
