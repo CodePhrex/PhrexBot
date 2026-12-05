@@ -1,0 +1,105 @@
+"""Offline-first standalone terminal prototype; no production config access."""
+import argparse
+import getpass
+import http.client
+import json
+import os
+import sys
+from uuid import uuid4
+from dataclasses import asdict
+from standalone_commands import CommandResult
+from standalone_identity import Principal,Realm,Grant,Capability,Authorization
+from standalone_dispatch import Dispatcher
+from gateway_protocol import CommandRequest,encode_request,decode_response,MAX_RESPONSE_BYTES
+from gateway_auth import credential_digest
+
+def offline(command):
+    # Ephemeral catalog-only principal; not an authenticated OS identity.
+    principal=Principal(Realm.LOCAL,"offline-demo","session")
+    return Dispatcher(Authorization([Grant(principal,Capability.CATALOG)])).execute(principal,command)
+
+def connected(command,port,secret):
+    try:
+        credential_digest(secret)
+        request=CommandRequest(uuid4().hex,command)
+        body=encode_request(request)
+    except ValueError:
+        return CommandResult("invalid","PHREX | Invalid request","warning","Invalid credential or command format.")
+    conn=http.client.HTTPConnection("127.0.0.1",port,timeout=8)
+    try:
+        conn.request("POST","/v1/command",body=body,headers={
+            "Authorization":"Bearer "+secret,"Content-Type":"application/json"})
+        response=conn.getresponse()
+        if response.status!=200:
+            return CommandResult("denied" if response.status in (401,403) else "unavailable",
+                "PHREX | Gateway rejected request","warning","HTTP "+str(response.status))
+        if response.getheader("Content-Type")!="application/json":
+            raise ValueError("Invalid content type")
+        raw=response.read(MAX_RESPONSE_BYTES+1)
+        return decode_response(raw,request.request_id)
+    except (OSError,http.client.HTTPException,ValueError):
+        return CommandResult("unavailable","PHREX | Gateway unavailable","warning","Local gateway request failed.")
+    finally:
+        conn.close()
+
+COLORS={"neutral":"36","operational":"34","warning":"33","critical":"31"}
+
+def safe_text(value):
+    # Neutralize terminal control sequences, including C1 and bidi controls.
+    return "".join(c if c in "\n\t" or (c.isprintable() and not 0x7f<=ord(c)<=0x9f) else "?" for c in value)
+
+def render(result,*,color=False,json_output=False):
+    if json_output:
+        return json.dumps(asdict(result),ensure_ascii=True)
+    lines=[safe_text(result.title),*safe_text(result.text).splitlines()]
+    bar="│"
+    if color:
+        bar="\x1b["+COLORS.get(result.tone,"36")+"m│\x1b[0m"
+    return "\n".join(bar+" "+line for line in lines)
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description="PHREX standalone intelligence prototype")
+    parser.add_argument("--port",type=int,help="Explicit local gateway port; otherwise offline")
+    parser.add_argument("--json",action="store_true")
+    parser.add_argument("--no-color",action="store_true")
+    parser.add_argument("command",nargs="*")
+    args=parser.parse_args(argv)
+    if args.port is not None and not 1<=args.port<=65535:
+        parser.error("Invalid gateway port")
+    if args.json and not args.command:
+        parser.error("--json requires a command")
+    secret=None
+    if args.port is not None:
+        if not sys.stdin.isatty():
+            parser.error("Connected mode requires an interactive credential prompt")
+        # Refuse environments where getpass would echo the secret.
+        import warnings
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error",getpass.GetPassWarning)
+                secret=getpass.getpass("Gateway credential: ")
+            credential_digest(secret)
+        except (ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):
+            print("Credential input unavailable.",file=sys.stderr)
+            return 2
+    color=sys.stdout.isatty() and not args.no_color and "NO_COLOR" not in os.environ
+    def run(command):
+        result=offline(command) if args.port is None else connected(command,args.port,secret)
+        print(render(result,color=color,json_output=args.json))
+        return 0 if result.status=="ok" else 1
+    if args.command:
+        return run(" ".join(args.command))
+    print("PHREX | STANDALONE — "+("OFFLINE" if args.port is None else "LOCAL GATEWAY"))
+    print("Type help for available commands; exit to leave.")
+    while True:
+        try:
+            command=input("PHREX > ")
+        except (EOFError,KeyboardInterrupt):
+            print()
+            return 0
+        if command.strip().lower() in ("exit","quit"):
+            return 0
+        run(command)
+
+if __name__=="__main__":
+    raise SystemExit(main())
