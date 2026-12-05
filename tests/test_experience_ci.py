@@ -1,5 +1,6 @@
 import tempfile,unittest,sqlite3,json,hmac,hashlib
 from pathlib import Path
+from contextlib import closing
 from neural_memory import NeuralMemory
 from ci_sentinel import IncidentStore
 from experience_store import ExperienceStore
@@ -38,7 +39,7 @@ class CIExperienceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d).resolve()/"ci.db"; IncidentStore(p)
             m=NeuralMemory(Path(d)/"memory.db")
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db, db:
                 db.execute("INSERT INTO ci_incidents VALUES (?,?,?,?,?,?,?)",("CodePhrex/PhrexBot",1,1,"invalid","failure","fixture","pending"))
             result=collect_incidents(m,"T1:U1",p,repositories={"CodePhrex/PhrexBot"},enabled=True)
             self.assertEqual(result["rejected"],1)
