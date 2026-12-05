@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from neural_memory import NeuralMemory
 
-ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox"}
+ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox", "search"}
 
 
 def memory_command(question, body, team, administrators):
@@ -23,6 +23,16 @@ def memory_command(question, body, team, administrators):
     try:
         memory = NeuralMemory(path)
         scope = team + ":" + user
+        if action == "search":
+            if os.getenv("PHREX_MEMORY_SEARCH_ENABLED") != "1":
+                return "Neural Memory search disabled."
+            if not arg:
+                return "Usage: /phrex search subject"
+            from knowledge_retrieval import KnowledgeRetrieval
+            rows = KnowledgeRetrieval(memory).search(scope, arg, limit=3, budget=1200)
+            return ("Neural Memory: ranked matches\n" + "\n".join(
+                row["id"] + " | " + row["subject"][:100] + "\n" + row["content"][:500]
+                for row in rows)) if rows else "Neural Memory: no matching entries."
         if action in {"ingest", "documents", "inbox"}:
             from document_ingestion import DocumentIngestion
             # Each administrator receives a distinct OS-provisioned inbox.

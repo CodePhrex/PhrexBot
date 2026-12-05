@@ -7,6 +7,8 @@ GROUPS.append(["Neural Memory — administrator",[["teach subject | information"
 
 GROUPS.append(["Document ingestion — administrator",[["ingest filename","Administrator: import a supported local text file.","ingest network.md","Document ID and new chunk count."],["ingest status","Administrator: inspect ingestion availability.","ingest status","Configured or disabled."],["inbox","Administrator: inspect inbox availability.","inbox","Configured or unavailable."],["documents [history]","Administrator: list up to ten imported documents.","documents history","Document IDs and filenames."],["documents remove ID confirm","Administrator: remove document knowledge; retain file.","documents remove ID confirm","Removed or unavailable."]]])
 
+GROUPS.append(["Knowledge retrieval — administrator", [["search subject", "Administrator: ranked local knowledge search; opt-in required.", "search DNS", "Ranked personal knowledge previews and IDs."]]])
+
 from textwrap import wrap
 from html import escape
 from circuit_presentation import console, module
