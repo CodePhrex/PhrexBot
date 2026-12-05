@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from neural_memory import NeuralMemory
 
-ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox", "search", "learn", "master", "brilliance"}
+ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox", "search", "learn", "master", "brilliance", "nexus"}
 
 
 def memory_command(question, body, team, administrators):
@@ -22,9 +22,14 @@ def memory_command(question, body, team, administrators):
         return "Neural Memory disabled: absolute PHREX_MEMORY_DB required."
     if action in {"learn", "master", "brilliance"} and os.getenv("PHREX_LEARNING_OBJECTIVES_ENABLED") != "1":
         return "Learning objectives disabled."
+    if action == "nexus" and os.getenv("PHREX_NEXUS_ENABLED") != "1":
+        return "Neural Nexus disabled."
     try:
         memory = NeuralMemory(path)
         scope = team + ":" + user
+        if action == "nexus":
+            from nexus_commands import nexus_command
+            return nexus_command(memory,scope,arg)
         if action in {"master","brilliance"}:
             from brilliance_unified import unified
             return unified(memory,scope,action,arg)
