@@ -148,13 +148,16 @@ def run_terminal(args,port,credential):
             return 0
         run(command)
 
+from standalone_catalog import help_text, reserved
+
 def neural_command(command):
     """Local process-owned capability; never exposed through project gateways."""
     action,_,prompt=command.strip().partition(" ")
     action=action.lower()
-    if action in ("","help","capabilities") and not prompt:
-        return CommandResult("ok","PHREX | Neural Core","neutral",
-            "Available commands: help, capabilities, model, clear, ask <prompt>\nMode: local Neural Core; session-only context in interactive mode; no private memory, tools or cloud fallback.\nProvider readiness: untested.")
+    if action in ("","help"):
+        return CommandResult("ok","PHREX | Command Center","neutral",help_text(command))
+    if action=="capabilities" and not prompt:
+        return CommandResult("ok","PHREX | Neural Core","neutral",help_text("help"))
     if action=="model" and not prompt:
         ready=neural_core.model_available()
         return CommandResult("ok" if ready else "unavailable","PHREX | Model inventory",
@@ -174,7 +177,7 @@ def natural_prompt(command):
     action=action.lower()
     if action=="ask":
         return rest.strip() or None
-    if not text or action in COMMANDS or action in ("model","exit","quit","clear","repair","exec","run","teach","remember","delete","shutdown") or text.startswith(("/","!","-")):
+    if not text or reserved(text) or action in COMMANDS or action in ("model","exit","quit","clear","repair","exec","run","teach","remember","delete","shutdown") or text.startswith(("/","!","-")):
         return None
     return text
 
