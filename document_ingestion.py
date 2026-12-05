@@ -77,3 +77,30 @@ class DocumentIngestion:
             db.execute("INSERT INTO ingested_documents VALUES (?, ?, ?, ?, ?)",
                        (scope, digest, filename, document_id, now))
         return {"status": "ingested", "document_id": document_id, "chunks": len(chunks)}
+
+    def inventory(self, scope, limit=20):
+        scope = NeuralMemory._validate(scope, 256)
+        if type(limit) is not int or not 1 <= limit <= 50:
+            raise ValueError("Invalid inventory limit")
+        with self.memory._db() as db:
+            return [dict(row) for row in db.execute(
+                "SELECT entry_id AS document_id, filename, ingested_at FROM ingested_documents WHERE scope=? ORDER BY ingested_at DESC, entry_id LIMIT ?",
+                (scope, limit))]
+
+    def remove(self, scope, document_id):
+        scope = NeuralMemory._validate(scope, 256)
+        document_id = NeuralMemory._validate(document_id, 32)
+        if len(document_id) != 32 or any(c not in "0123456789abcdef" for c in document_id):
+            raise ValueError("Invalid document ID")
+        with self.memory._db() as db:
+            db.execute("PRAGMA secure_delete=ON")
+            db.execute("BEGIN IMMEDIATE")
+            found = db.execute("SELECT 1 FROM ingested_documents WHERE scope=? AND entry_id=?",
+                               (scope, document_id)).fetchone()
+            if not found:
+                return False
+            db.execute("DELETE FROM knowledge WHERE scope=? AND source LIKE ?",
+                       (scope, "document:" + document_id + ":%"))
+            db.execute("DELETE FROM ingested_documents WHERE scope=? AND entry_id=?",
+                       (scope, document_id))
+            return True

@@ -42,3 +42,30 @@ class DocumentIngestionTests(unittest.TestCase):
         result = self.ingestion.ingest("T:U1", "U1", "long.txt")
         self.assertEqual(result["chunks"], 2)
         self.assertEqual(self.memory.count("T:U1"), 2)
+
+    def test_document_lifecycle(self):
+        (self.inbox / "network.md").write_text("DNS " + "x" * 17000, encoding="utf-8")
+        first = self.ingestion.ingest("T:U1", "U1", "network.md")
+        second = self.ingestion.ingest("T:U2", "U2", "network.md")
+        ident = first["document_id"]
+        self.assertEqual(self.ingestion.inventory("T:U1")[0]["document_id"], ident)
+        self.assertFalse(self.ingestion.remove("T:U2", ident))
+        self.assertTrue(self.ingestion.remove("T:U1", ident))
+        self.assertEqual(self.memory.count("T:U1"), 0)
+        self.assertEqual(self.memory.count("T:U2"), 2)
+        self.assertEqual(self.ingestion.inventory("T:U1"), [])
+        self.assertEqual(self.ingestion.inventory("T:U2")[0]["document_id"], second["document_id"])
+        self.assertEqual(self.ingestion.ingest("T:U1", "U1", "network.md")["status"], "ingested")
+        self.assertTrue((self.inbox / "network.md").exists())
+
+    def test_corrected_document_removal(self):
+        (self.inbox / "network.md").write_text("DNS original fact", encoding="utf-8")
+        document = self.ingestion.ingest("T:U1", "U1", "network.md")
+        row = self.memory.recall("T:U1", "DNS")[0]
+        self.assertTrue(self.memory.correct("T:U1", "U1", row["id"], "DNS corrected fact"))
+        corrected = self.memory.recall("T:U1", "DNS")[0]
+        self.assertEqual(corrected["source"], row["source"])
+        self.assertEqual(corrected["content"], "DNS corrected fact")
+        self.assertTrue(self.ingestion.remove("T:U1", document["document_id"]))
+        self.assertEqual(self.memory.recall("T:U1", "DNS"), [])
+        self.assertEqual(self.memory.count("T:U1"), 0)
