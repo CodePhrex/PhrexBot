@@ -29,7 +29,7 @@ def clock_label(value):
 
 def relative_timestamp(seconds):
     """Elapsed monotonic duration, evaluated when the label is printed."""
-    seconds = max(0, int(seconds))
+    seconds = max(0, int(seconds + 0.000001))
     if seconds < 3:
         return "Now"
     if seconds < 10:

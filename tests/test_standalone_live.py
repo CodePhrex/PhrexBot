@@ -12,6 +12,10 @@ class LiveTests(unittest.TestCase):
         self.assertIn("Now",h.rows(80,m.born)[0][1])
         self.assertIn("A few seconds ago",h.rows(80,m.born+5)[0][1])
         self.assertIn("2 minutes ago",h.rows(80,m.born+120)[0][1])
+    def test_float_boundary(self):
+        from standalone_chroma import relative_timestamp
+        self.assertEqual(relative_timestamp(119.999999999), "2 minutes ago")
+        self.assertEqual(relative_timestamp(119.9), "1 minute ago")
     def test_history_and_clear(self):
         h=History()
         for i in range(110): h.add("YOU",str(i))
