@@ -47,13 +47,16 @@ class Heartbeat:
             self._thread.join()
             self._thread=None
 
-def banner(model,tokens,retention):
-    return "\n".join((
-        "╔══════════════════════════════════════════╗",
-        "║  █▀█ █ █ █▀█ █▀▀ ▀▄▀                    ║",
-        "║  █▀▀ █▀█ █▀▄ ██▄ █ █                    ║",
-        "║  N E U R A L   C O R E                  ║",
-        "╚══════════════════════════════════════════╝",
+def banner(model,tokens,retention,*,color=False):
+    # Block and box characters occupy one cell in the target Windows console.
+    artwork=("█▀█ █ █ █▀█ █▀▀ ▀▄▀","█▀▀ █▀█ █▀▄ ██▄ █ █","N E U R A L   C O R E")
+    width=max(42,max(len(line) for line in artwork)+4)
+    rows=["╔"+"═"*width+"╗"]
+    rows.extend("║"+line.center(width)+"║" for line in artwork)
+    rows.append("╚"+"═"*width+"╝")
+    if color:
+        rows=["\x1b[96m"+line+"\x1b[0m" for line in rows]
+    return "\n".join((*rows,
         "PHREX | STANDALONE — NEURAL CORE",
         f"Model: {model} · Readiness: untested",
         f"Output: {tokens} tokens max · Retention: {retention}",

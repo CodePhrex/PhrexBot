@@ -250,7 +250,7 @@ def run_neural_terminal(args):
         return 0
     if args.command:
         return run(" ".join(args.command))
-    print(banner(neural_core.MODEL,args.tokens or 256,args.keep_alive or "2m"))
+    print(banner(neural_core.MODEL,args.tokens or 256,args.keep_alive or "2m",color=color))
     print("Ask naturally or use ask. Temporary session context only; no private memory, tools or cloud fallback.")
     print("Type help for commands; clear resets context; Ctrl+C interrupts a request; exit to leave.")
     while True:
