@@ -9,7 +9,7 @@ from time import monotonic
 from standalone_capabilities import COMMANDS
 from standalone_conversation import Conversation
 from standalone_telemetry import Heartbeat, InferenceStats, banner
-from standalone_chroma import role_line, role_prefix, user_prompt, ProcessingDisplay, turn_header, ResponseStream, result_role
+from standalone_chroma import role_line, role_prefix, user_prompt, ProcessingDisplay, turn_header, ResponseStream, result_role, relative_timestamp
 from contextlib import nullcontext
 from standalone_session import local_session, project_inventory
 import standalone_neural_core as neural_core
@@ -214,8 +214,8 @@ def run_neural_terminal(args):
                         heartbeat.close()
                     progress.close()
                     if not args.json:
-                        print(role_line("TELEMETRY",f"First response: {first:.1f}s",color),flush=True)
-                        print(turn_header("PHREX","Neural Core - "+neural_core.MODEL,color),flush=True)
+                        print(role_line("TELEMETRY",f"First response: {first:.1f}s | Request: {relative_timestamp(first)}",color),flush=True)
+                        print(turn_header("PHREX","Neural Core - "+neural_core.MODEL,color,elapsed=0),flush=True)
 
                 pieces.append(fragment)
                 if not args.json:
@@ -254,7 +254,7 @@ def run_neural_terminal(args):
             print(render(CommandResult("ok","PHREX | Neural Core — "+neural_core.MODEL,"operational","".join(pieces)),json_output=True))
         else:
             details=stats.summary()
-            print("\n"+turn_header("SUCCESS",f"Complete: {monotonic()-started:.1f}s | {neural_core.MODEL}",color),flush=True)
+            print("\n"+turn_header("SUCCESS",f"Complete: {monotonic()-started:.1f}s | {neural_core.MODEL}",color,elapsed=0),flush=True)
             if details:
                 print(role_line("TELEMETRY",details,color),flush=True)
         return 0

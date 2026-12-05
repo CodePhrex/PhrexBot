@@ -44,13 +44,17 @@ class ChromaTests(unittest.TestCase):
         self.assertNotIn("\x1b",events[0])
 
     def test_timestamped_turn(self):
-        from standalone_chroma import local_timestamp, turn_header
+        from standalone_chroma import local_timestamp, turn_header, relative_timestamp, clock_label
         from datetime import datetime
-        stamp=datetime.fromisoformat(local_timestamp())
-        self.assertIsNotNone(stamp.utcoffset())
-        with patch("standalone_chroma.local_timestamp",return_value="2026-12-05T08:00:00-05:00"):
-            self.assertIn("[2026-12-05T08:00:00-05:00]",user_prompt())
-            self.assertIn("PHREX | [2026-12-05T08:00:00-05:00]",turn_header("PHREX","Answer"))
+        import re
+        self.assertRegex(local_timestamp(),r"^(?:[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$")
+        for hour,expected in ((0,"12:04 AM"),(8,"8:04 AM"),(12,"12:04 PM"),(20,"8:04 PM")):
+            self.assertEqual(clock_label(datetime(2026,12,5,hour,4)),expected)
+        with patch("standalone_chroma.local_timestamp",return_value="8:24 AM"):
+            self.assertIn("[8:24 AM]",user_prompt())
+            self.assertIn("PHREX | [8:24 AM | Now]",turn_header("PHREX","Answer",elapsed=0))
+        for elapsed,expected in ((0,"Now"),(3,"A few seconds ago"),(9,"A few seconds ago"),(10,"10 seconds ago"),(60,"1 minute ago"),(120,"2 minutes ago"),(3600,"1 hour ago"),(86400,"Yesterday")):
+            self.assertEqual(relative_timestamp(elapsed),expected)
 
     def test_split_fences(self):
         from standalone_chroma import ResponseStream

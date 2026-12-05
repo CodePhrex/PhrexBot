@@ -19,10 +19,37 @@ def role_line(role, text, color=False):
     return f"{role_prefix(role,color)} {_paint(role,role,color)} | {text}"
 
 def local_timestamp():
-    return datetime.now().astimezone().isoformat(timespec="seconds")
+    """Human-facing local clock; audit timestamps use their own format."""
+    now = datetime.now().astimezone()
+    return clock_label(now)
 
-def turn_header(role, text, color=False):
-    return role_line(role, f"[{local_timestamp()}] {text}", color)
+def clock_label(value):
+    local = value.astimezone()
+    return f"{local.hour % 12 or 12}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"
+
+def relative_timestamp(seconds):
+    """Elapsed monotonic duration, evaluated when the label is printed."""
+    seconds = max(0, int(seconds))
+    if seconds < 3:
+        return "Now"
+    if seconds < 10:
+        return "A few seconds ago"
+    if seconds < 60:
+        return f"{seconds} seconds ago"
+    minutes = seconds // 60
+    if minutes < 60:
+        return "1 minute ago" if minutes == 1 else f"{minutes} minutes ago"
+    hours = minutes // 60
+    if hours < 24:
+        return "1 hour ago" if hours == 1 else f"{hours} hours ago"
+    days = hours // 24
+    return "Yesterday" if days == 1 else f"{days} days ago"
+
+def turn_header(role, text, color=False, *, elapsed=None):
+    stamp = local_timestamp()
+    if elapsed is not None:
+        stamp += " | " + relative_timestamp(elapsed)
+    return role_line(role, f"[{stamp}] {text}", color)
 
 def user_prompt(color=False):
     return "\n"+_paint("YOU >","YOU",color)+f" [{local_timestamp()}] "
