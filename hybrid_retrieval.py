@@ -44,6 +44,9 @@ class HybridRetrieval:
                 if previous is not None and previous["created_at"] != row["created_at"]:
                     continue
                 if "semantic" in hit["channels"]:
+                    prior = next((item for item in semantic if item["id"] == hit["id"]), None)
+                    if prior is None or prior["created_at"] != row["created_at"]:
+                        continue
                     exists = db.execute("SELECT 1 FROM knowledge_vectors WHERE entry_id=? AND model=?",
                                         (hit["id"], self.embedder.model)).fetchone()
                     if not exists:
