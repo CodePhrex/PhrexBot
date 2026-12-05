@@ -20,6 +20,9 @@ APPROVED_SOURCES = {
     "nist-csf": "https://www.nist.gov/cyberframework",
     "python-docs": "https://docs.python.org/3/",
     "sqlite-docs": "https://www.sqlite.org/docs.html",
+    "linux-kernel": "https://docs.kernel.org/",
+    "linux-man": "https://man7.org/linux/man-pages/index.html",
+    "linux-bash": "https://www.gnu.org/software/bash/manual/html_node/What-is-Bash_003f.html",
 }
 
 def source_url(source_id):
