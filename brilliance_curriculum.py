@@ -14,4 +14,4 @@ def preview(subject):
     count=sum(len(items) for _,items in LINUX)
     return ("Linux curriculum | "+str(len(LINUX))+" domains | "+str(count)+" objectives\n"+
             "\n".join(name+": "+", ".join(items) for name,items in LINUX)+
-            "\nPreview only. No objectives queued. Linux research sources are not yet enabled.")
+            "\nPreview only. No objectives queued. Use /phrex learn enroll Linux to inspect reviewed source availability.")
