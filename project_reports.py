@@ -2,7 +2,7 @@
 import requests
 from concurrent.futures import ThreadPoolExecutor
 
-def project_report(command, repos, token, *, fetch, snapshot, help_text):
+def project_report(command, repos, token, *, fetch, snapshot, help_text, strict=False):
     parts = command.lower().split()
     action = parts[0] if parts else "help"
     if action == "help":
@@ -57,6 +57,7 @@ def project_report(command, repos, token, *, fetch, snapshot, help_text):
                 state = "Latest workflow: " + state + ("; open PRs present" if prs else "; no open PRs")
             return f"{alias}: {state} | https://github.com/{repo}"
         except (requests.RequestException, ValueError, KeyError, TypeError):
+            if strict: raise
             return f"{alias}: Data unavailable"
     with ThreadPoolExecutor(max_workers=3) as pool:
         lines.extend(pool.map(inspect, selected.items()))

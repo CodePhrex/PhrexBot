@@ -36,6 +36,10 @@ def make_fetch(repositories):
                 headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json",
                          "X-GitHub-Api-Version":"2022-11-28"},
                 timeout=(2,3),allow_redirects=False,stream=True) as response:
+                if response.status_code in (401,403):
+                    # A 403 may also be a rate limit, not an invalid credential.
+                    if response.status_code==401 or (response.headers.get("X-RateLimit-Remaining")!="0" and not response.headers.get("Retry-After")):
+                        raise PermissionError("GitHub read denied")
                 if response.status_code!=200:
                     raise requests.HTTPError("GitHub read unavailable")
                 data=bytearray()

@@ -53,7 +53,9 @@ class Dispatcher:
         canonical=" ".join((spec.action,*args))
         try:
             result=project_report(canonical,dict(self._repos),self._token,fetch=self._fetch,
-                                  snapshot=lambda: "",help_text="")
+                                  snapshot=lambda: "",help_text="",strict=True)
+        except PermissionError:
+            return CommandResult("denied","PHREX | Project access denied","critical","GitHub denied the selected read operation.")
         except Exception:
             return CommandResult("unavailable","PHREX | Report unavailable","warning","Project report could not be generated.")
         # Bound response size without logging provider data or credentials.
