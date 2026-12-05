@@ -16,4 +16,6 @@ class PixFormattingTests(unittest.TestCase):
         self.assertIn("&amp;", value)
 
     def test_neutral_status(self):
-        self.assertEqual(report_symbol("No open pull requests", "status"), ":information_source:")
+        self.assertEqual(report_symbol("No open pull requests", "status"), "✅")
+        self.assertEqual(report_symbol("Open pull requests present", "status"), "🔀")
+        self.assertEqual(report_symbol("Data unavailable", "status"), "❔")
