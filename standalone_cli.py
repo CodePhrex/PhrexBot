@@ -77,8 +77,11 @@ def main(argv=None):
     parser.add_argument("--json",action="store_true")
     parser.add_argument("--no-color",action="store_true")
     parser.add_argument("--live",action="store_true",help="Interactive Windows conversation workspace")
+    parser.add_argument("--save-history",action="store_true",help="Opt in to local plaintext transcript storage")
     parser.add_argument("command",nargs="*")
     args=parser.parse_args(argv)
+    if args.save_history and not args.live:
+        parser.error("--save-history requires --live")
     if args.live and (not args.neural or args.command or args.json):
         parser.error("--live requires interactive --neural without a command or JSON")
     if args.port is not None and not 1<=args.port<=65535:
