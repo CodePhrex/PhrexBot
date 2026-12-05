@@ -15,6 +15,7 @@ from standalone_conversation import Conversation
 from standalone_telemetry import InferenceStats
 from standalone_catalog import help_text, completions, PROJECT
 from standalone_capabilities import resolve
+from standalone_service_status import service_status
 
 def literal(text):
     return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
@@ -293,7 +294,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 if command.lower() in ("clear","/clear"):
                     h.clear(); h.add("SYSTEM","Session history and model context cleared."); persist(); continue
                 if command.lower().split()[0] in ("help","/help","/history","capabilities"):
-                    h.add("SYSTEM",help_text(command,live=True)); continue
+                    h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)); continue
+                if command.lower()=="health":
+                    result=service_status()
+                    h.add("SYSTEM" if result.status=="ok" else "WARNING",result.text); continue
                 if command.lower()=="model":
                     result=neural_command(command)
                     h.add("SYSTEM" if result.status=="ok" else "WARNING",result.text); continue

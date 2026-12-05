@@ -12,7 +12,7 @@ def reserved(command):
     return first[0] in {syntax.split()[0].lower() for _, rows in GROUPS
                          for syntax, *_ in rows if not syntax.startswith("<")}
 
-def help_text(command="help", *, live=False):
+def help_text(command="help", *, live=False, projects=False, saved=False):
     parts=command.strip().split(maxsplit=1)
     term=parts[1].strip().lower() if len(parts)>1 else ""
     if term.startswith("search "):
@@ -23,6 +23,8 @@ def help_text(command="help", *, live=False):
            "LOCAL: help, help all, help search TERM, capabilities, model, clear, ask PROMPT",
            "Use ask PROMPT to discuss a command. Explain remains local inference; private explain requires full service."]
     if live:
+        lines.append("Project routing: "+("enabled; credential readiness not guaranteed" if projects else "disabled; use --live-projects"))
+        lines.append("Saved conversations: "+("enabled" if saved else "disabled; use --save-history"))
         lines.append("LIVE: "+", ".join(SESSION)+"; saved operations require --save-history.")
         lines.append("Up/Down recall | PgUp/PgDn browse | Tab complete | Esc exit")
     if not term:
@@ -40,7 +42,9 @@ def help_text(command="help", *, live=False):
             if syntax in ("help","<question>"):
                 mode="LOCAL"
             elif first in PROJECT:
-                mode="PROJECT SESSION"
+                mode="PROJECT ENABLED" if projects else "PROJECT SESSION"
+            elif live and syntax=="health":
+                mode="LOCAL SERVICE STATE"
             else:
                 mode="FULL SERVICE"
             lines.append(f"[{mode}] {syntax} - {purpose}")
