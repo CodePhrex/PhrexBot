@@ -19,3 +19,23 @@ def role_line(role, text, color=False):
 
 def user_prompt(color=False):
     return "\n"+_paint("YOU >","YOU",color)+" "
+
+class ProcessingDisplay:
+    """One transient line on ANSI terminals; persistent lines otherwise."""
+    def __init__(self, write, color=False):
+        self.write = write
+        self.color = color
+        self.active = False
+
+    def update(self, message):
+        line = role_line("PROCESSING", message, self.color)
+        if self.color:
+            self.write("\r\x1b[2K"+line)
+            self.active = True
+        else:
+            self.write(line+"\n")
+
+    def close(self):
+        if self.active:
+            self.write("\r\x1b[2K")
+            self.active = False

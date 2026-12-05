@@ -9,7 +9,7 @@ from time import monotonic
 from standalone_capabilities import COMMANDS
 from standalone_conversation import Conversation
 from standalone_telemetry import Heartbeat, InferenceStats, banner
-from standalone_chroma import role_line, role_prefix, user_prompt
+from standalone_chroma import role_line, role_prefix, user_prompt, ProcessingDisplay
 from contextlib import nullcontext
 from standalone_session import local_session, project_inventory
 import standalone_neural_core as neural_core
@@ -194,11 +194,12 @@ def run_neural_terminal(args):
         stats=InferenceStats()
         first=None
         heartbeat=None
+        progress=ProcessingDisplay(lambda text: print(text,end="",flush=True),color)
         bar=role_prefix("PHREX",color)
         if not args.json:
-            print(role_line("PROCESSING","Verifying model and awaiting response...",color),flush=True)
+            progress.update("Verifying model and awaiting response...")
             if sys.stdout.isatty():
-                heartbeat=Heartbeat(lambda message: print(role_line("PROCESSING",message,color),flush=True))
+                heartbeat=Heartbeat(progress.update,interval=0.5 if color else 3)
                 heartbeat.start()
         options={"num_predict":args.tokens or 256,"keep_alive":args.keep_alive or "2m"}
         if conversation is not None:
@@ -212,6 +213,7 @@ def run_neural_terminal(args):
                     first=monotonic()-started
                     if heartbeat is not None:
                         heartbeat.close()
+                    progress.close()
                     if not args.json:
                         print(role_line("TELEMETRY",f"First response: {first:.1f}s",color),flush=True)
                         print(role_line("PHREX","Neural Core - "+neural_core.MODEL,color),flush=True)
@@ -224,6 +226,7 @@ def run_neural_terminal(args):
         except KeyboardInterrupt:
             if heartbeat is not None:
                 heartbeat.close()
+            progress.close()
             if not args.json:
                 print("\n"+role_line("WARNING","Request interrupted; provider cancellation not confirmed.",color),flush=True)
             else:
@@ -232,6 +235,7 @@ def run_neural_terminal(args):
         except (neural_core.CoreUnavailable,ValueError):
             if heartbeat is not None:
                 heartbeat.close()
+            progress.close()
             if not args.json:
                 print("\n"+role_line("ERROR","Inference incomplete - local provider unavailable or response limit reached.",color),flush=True)
             else:
@@ -240,6 +244,7 @@ def run_neural_terminal(args):
         finally:
             if heartbeat is not None:
                 heartbeat.close()
+            progress.close()
             iterator.close()
         if conversation is not None:
             conversation.remember(prompt,"".join(pieces))
