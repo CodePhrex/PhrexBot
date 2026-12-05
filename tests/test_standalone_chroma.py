@@ -51,3 +51,28 @@ class ChromaTests(unittest.TestCase):
         with patch("standalone_chroma.local_timestamp",return_value="2026-12-05T08:00:00-05:00"):
             self.assertIn("[2026-12-05T08:00:00-05:00]",user_prompt())
             self.assertIn("PHREX | [2026-12-05T08:00:00-05:00]",turn_header("PHREX","Answer"))
+
+    def test_split_fences(self):
+        from standalone_chroma import ResponseStream
+        out=[]
+        stream=ResponseStream(out.append)
+        fence=chr(96)*3
+        for fragment in ("Intro\n",fence[:1],fence[1:]+"python\n","  print(1)\n",fence+"\n","Done"):
+            stream.feed(fragment)
+        stream.close()
+        self.assertEqual("".join(out),"\u2502 Intro\n\u2502 "+fence+"python\n\u2502   print(1)\n\u2502 "+fence+"\n\u2502 Done")
+
+    def test_colored_code_preserves_content_and_batches_output(self):
+        from standalone_chroma import ResponseStream
+        import re
+        out=[]
+        stream=ResponseStream(out.append,True)
+        fence=chr(96)*3
+        stream.feed(fence+"python\n")
+        stream.feed("x"*1000)
+        stream.feed("\n"+fence+"\n")
+        stream.close()
+        text=re.sub(r"\x1b\[[0-9;]*m","","".join(out))
+        self.assertEqual(text,"\u2502 "+fence+"python\n\u2502 "+"x"*1000+"\n\u2502 "+fence+"\n")
+        self.assertLess(len(out),20)
+        self.assertIn("\x1b[96m"+"x"*1000,"".join(out))
