@@ -6,7 +6,7 @@ import json
 import os
 import sys
 from contextlib import nullcontext
-from standalone_session import local_session
+from standalone_session import local_session, project_inventory
 from uuid import uuid4
 from dataclasses import asdict
 from standalone_commands import CommandResult
@@ -64,6 +64,8 @@ def main(argv=None):
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--port",type=int,help="Explicit local gateway port; otherwise offline")
     mode.add_argument("--session",action="store_true",help="Start an ephemeral catalog-only loopback gateway")
+    mode.add_argument("--project-session",action="store_true",help="Explicitly authorize read-only GitHub project reports")
+    parser.add_argument("--project",action="append",default=[],help="Approved project alias; repeat to select multiple")
     parser.add_argument("--json",action="store_true")
     parser.add_argument("--no-color",action="store_true")
     parser.add_argument("command",nargs="*")
@@ -73,7 +75,15 @@ def main(argv=None):
     if args.json and not args.command:
         parser.error("--json requires a command")
     secret=None
-    if args.port is not None:
+    github_token=None
+    if args.project and not args.project_session:
+        parser.error('--project requires --project-session')
+    if args.project_session:
+        try:
+            project_inventory(args.project)
+        except ValueError:
+            parser.error('Select one or more distinct approved project aliases')
+    if args.port is not None or args.project_session:
         if not sys.stdin.isatty():
             parser.error("Connected mode requires an interactive credential prompt")
         # Refuse environments where getpass would echo the secret.
@@ -81,16 +91,20 @@ def main(argv=None):
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error",getpass.GetPassWarning)
-                secret=getpass.getpass("Gateway credential: ")
-            credential_digest(secret)
+                if args.project_session:
+                    github_token=getpass.getpass("Independent fine-grained GitHub token (read-only): ")
+                else:
+                    secret=getpass.getpass("Gateway credential: ")
+            if secret is not None:
+                credential_digest(secret)
         except (ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):
             print("Credential input unavailable.",file=sys.stderr)
             return 2
     try:
-        with local_session() if args.session else nullcontext(None) as session:
+        with local_session(projects=args.project,github_token=github_token) if (args.session or args.project_session) else nullcontext(None) as session:
             return run_terminal(args,session.port if session else args.port,session.secret if session else secret)
-    except OSError:
-        print("Local session gateway unavailable.",file=sys.stderr)
+    except (OSError,ValueError):
+        print("Local session gateway unavailable or invalid configuration.",file=sys.stderr)
         return 2
 
 def run_terminal(args,port,credential):
@@ -101,7 +115,7 @@ def run_terminal(args,port,credential):
         return 0 if result.status=="ok" else 1
     if args.command:
         return run(" ".join(args.command))
-    print("PHREX | STANDALONE — "+("SESSION GATEWAY — OFFLINE CAPABILITIES" if args.session else ("OFFLINE" if port is None else "LOCAL GATEWAY")))
+    print("PHREX | STANDALONE — "+("PROJECT SESSION — READ ONLY" if args.project_session else ("SESSION GATEWAY — OFFLINE CAPABILITIES" if args.session else ("OFFLINE" if port is None else "LOCAL GATEWAY"))))
     print("Type help for available commands; exit to leave.")
     while True:
         try:
