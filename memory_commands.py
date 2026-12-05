@@ -32,10 +32,13 @@ def memory_command(question, body, team, administrators):
             from learning_objectives import LearningObjectives
             jobs = LearningObjectives(memory)
             if arg.lower() in ("", "status"):
-                rows = jobs.inventory(scope, limit=100)
-                return "Learning objectives: " + str(sum(r["state"] == "queued" for r in rows)) + " queued; " + str(sum(r["state"] == "cancelled" for r in rows)) + " cancelled. Research execution unavailable."
+                from learning_status import inventory
+                rows = inventory(memory, scope, limit=100)
+                states = ("queued", "running", "retry", "exhausted", "quarantined", "published", "rejected", "cancelled", "completed_without_candidate")
+                return "Learning objectives: " + "; ".join(str(sum(r["state"] == s for r in rows)) + " " + s for s in states) + ". Research execution " + ("configured; runtime unverified." if os.getenv("PHREX_RESEARCH_EXECUTION_ENABLED") == "1" else "unavailable.")
             if arg.lower() == "history":
-                rows = jobs.inventory(scope, limit=10)
+                from learning_status import inventory
+                rows = inventory(memory, scope, limit=10)
                 return ("Learning objectives:\n" + "\n".join(r["id"] + " | " + r["state"] + " | " + r["subject"][:100] for r in rows)) if rows else "No learning objectives."
             match = re.fullmatch(r"cancel ([a-f0-9]{32})", arg)
             if match:
