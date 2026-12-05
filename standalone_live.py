@@ -13,6 +13,7 @@ import textwrap
 from standalone_chroma import clock_label, relative_timestamp, role_line, ROLE_COLORS
 from standalone_conversation import Conversation
 from standalone_telemetry import InferenceStats
+from standalone_catalog import help_text, completions
 
 def literal(text):
     return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
@@ -242,6 +243,11 @@ def run_live(args, core, natural_prompt, neural_command):
                 continue
             if ch in ("\x1b","\x03"):
                 return 0
+            if ch=="\t":
+                options=completions(current,live=True)
+                if len(options)==1: current=options[0]+" "
+                elif options: h.add("SYSTEM","Completions: "+", ".join(options))
+                recalled=None; continue
             if ch=="\b": current=current[:-1]; recalled=None; continue
             if ch in ("\r","\n"):
                 if busy: continue
@@ -252,8 +258,11 @@ def run_live(args, core, natural_prompt, neural_command):
                 if session_command(command): continue
                 if command.lower() in ("clear","/clear"):
                     h.clear(); h.add("SYSTEM","Session history and model context cleared."); persist(); continue
-                if command.lower() in ("help","/help","/history"):
-                    h.add("SYSTEM","Up/Down recalls requests; PgUp/PgDn browses messages. /clear erases session history and context. Esc exits. Ask naturally or use ask. Saved mode: /sessions, /new [title], /open ID, /rename TITLE, /delete ID."); continue
+                if command.lower().split()[0] in ("help","/help","/history","capabilities"):
+                    h.add("SYSTEM",help_text(command,live=True)); continue
+                if command.lower()=="model":
+                    result=neural_command(command)
+                    h.add("SYSTEM" if result.status=="ok" else "WARNING",result.text); continue
                 if store is not None and key is None:
                     try:
                         key=store.create(command[:80]); revision=0
@@ -267,7 +276,7 @@ def run_live(args, core, natural_prompt, neural_command):
                     if command.lower() in ("capabilities",):
                         h.add("SYSTEM","Local Neural Core; session-only context; no tools or cloud fallback.")
                     else:
-                        h.add("WARNING","Command unavailable in live view. Use standard terminal for model inventory.")
+                        h.add("WARNING","Command requires its authorized runtime. Use help search COMMAND for details.")
                     continue
                 persist()
                 busy=True; started=monotonic(); answer_item=None
