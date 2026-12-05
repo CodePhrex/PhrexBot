@@ -52,3 +52,20 @@ class WorkerTests(unittest.TestCase):
 
     def test_ambiguous_source(self):
         self.assertIsNone(select_source("Python SQLite"))
+
+    def test_reviewed_linux_routes(self):
+        for subject,source in ((" Linux ","linux-kernel"),("Linux kernel","linux-kernel"),("Linux manual pages","linux-man"),("Bash","linux-bash"),("GNU Bash","linux-bash")):
+            self.assertEqual(select_source(subject),source)
+        for subject in ("Linux firewall","Linux Python","Linux kernel and Bash","Bash scripting","Ubuntu server","Linux cybersecurity"):
+            self.assertIsNone(select_source(subject))
+
+    @patch("research_worker.acquire_bounded")
+    def test_linux_intro_quarantine(self,acquire):
+        from research_worker import relevant
+        self.jobs.queue(self.scope,"Linux kernel")
+        candidate=intake("linux-kernel",source_url("linux-kernel"),"Example","Linux kernel introductory documentation.")
+        acquire.return_value=candidate
+        self.assertFalse(relevant("Linux kernel",intake("linux-man",source_url("linux-man"),"Example","Linux kernel")))
+        self.assertEqual(run_once(self.memory,self.scope,enabled=True)["status"],"quarantined")
+        acquire.assert_called_once_with("linux-kernel",timeout=30)
+        self.assertEqual(self.memory.count(self.scope),0)

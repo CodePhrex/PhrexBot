@@ -16,7 +16,14 @@ def tokens(text):
     return set(re.findall(r"[a-z0-9]+",text.lower()))
 
 def select_source(subject):
+    from brilliance_routes import reviewed_route
+    route=reviewed_route(subject)
+    if route is not None:
+        return route
     words=tokens(subject)
+    # Unreviewed Linux-specific subjects must not fall through to legacy routes.
+    if words & {"linux","bash","gnu","systemd","ubuntu","debian"}:
+        return None
     choices=[source for source,terms in SOURCE_TERMS.items() if words & terms]
     return choices[0] if len(choices)==1 else None
 
