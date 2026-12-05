@@ -1,0 +1,207 @@
+"""Windows interactive conversation view; session-only, local inference."""
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime
+from time import monotonic, sleep
+from threading import Thread, Event
+from queue import Queue, Empty
+import shutil
+import sys
+import os
+import textwrap
+
+from standalone_chroma import clock_label, relative_timestamp, role_line, ROLE_COLORS
+from standalone_conversation import Conversation
+from standalone_telemetry import InferenceStats
+
+def literal(text):
+    return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
+
+@dataclass
+class Message:
+    role: str
+    text: str
+    wall: datetime = field(default_factory=lambda: datetime.now().astimezone())
+    born: float = field(default_factory=monotonic)
+
+class History:
+    def __init__(self):
+        self.messages = deque(maxlen=100)
+        self.requests = deque(maxlen=50)
+        self.context = Conversation()
+        self.scroll = 0
+
+    def add(self, role, text):
+        item=Message(role,literal(text)[:16000])
+        self.messages.append(item)
+        return item
+
+    def clear(self):
+        self.messages.clear()
+        self.requests.clear()
+        self.context.clear()
+        self.scroll=0
+
+    def rows(self, width, now):
+        rows=[]
+        for item in self.messages:
+            rows.append((item.role,f"{item.role} | {clock_label(item.wall)} | {relative_timestamp(now-item.born)}"))
+            for line in item.text.expandtabs(4).split("\n"):
+                rows.extend((item.role,"  "+part) for part in (textwrap.wrap(line,width=max(1,width-4),replace_whitespace=False,drop_whitespace=False) or [""]))
+            rows.append(("", ""))
+        return rows
+
+def window_rows(history, width, height, now):
+    rows=history.rows(width,now)
+    count=max(1,height-7)
+    history.scroll=min(max(0,history.scroll),max(0,len(rows)-count))
+    end=len(rows)-history.scroll
+    return rows[max(0,end-count):end]
+
+def inference_worker(prompt, context, args, core, events, stop):
+    """Worker emits data only; the main thread owns all UI and history."""
+    iterator=None
+    stats=InferenceStats()
+    started=monotonic()
+    parts=[]
+    try:
+        iterator=core.stream_generate(prompt,conversation=context,num_predict=args.tokens or 256,
+                                      keep_alive=args.keep_alive or "2m",stats=stats)
+        for part in iterator:
+            if stop.is_set():
+                return
+            parts.append(part)
+            events.put(("chunk",part))
+        answer="".join(parts)
+        if not answer.strip():
+            raise ValueError("Empty answer")
+        events.put(("done",(answer,monotonic()-started,stats.summary())))
+    except Exception:
+        events.put(("error","Local inference incomplete; provider unavailable or response limit reached."))
+    finally:
+        if iterator is not None:
+            iterator.close()
+        events.put(("finished",None))
+
+def run_live(args, core, natural_prompt, neural_command):
+    import msvcrt
+    import ctypes
+    if os.name!="nt" or not sys.stdin.isatty() or not sys.stdout.isatty():
+        print("Live view requires an interactive Windows console.",file=sys.stderr)
+        return 2
+    kernel=ctypes.windll.kernel32
+    handle=kernel.GetStdHandle(-11)
+    original=ctypes.c_ulong()
+    if not kernel.GetConsoleMode(handle,ctypes.byref(original)) or not kernel.SetConsoleMode(handle,original.value|4):
+        print("Live view requires VT-enabled console output.",file=sys.stderr)
+        return 2
+    h=History()
+    h.add("SYSTEM","Local session only. No saved transcript, cloud fallback or tools.")
+    events=Queue()
+    stop=Event()
+    active=None
+    prompt=""
+    draft=""
+    recalled=None
+    current=""
+    answer_item=None
+    busy=False
+    started=0.
+    color=not args.no_color and "NO_COLOR" not in os.environ
+    last_frame=None
+    def draw():
+        nonlocal last_frame
+        width,height=shutil.get_terminal_size((100,30))
+        width=max(1,width-2)
+        if width<28 or height<10:
+            frame="Resize terminal to at least 30 x 10."
+        else:
+            rows=window_rows(h,width,height,monotonic())
+            def paint(role,value):
+                value=literal(value)[:width]
+                return "\x1b["+ROLE_COLORS[role]+"m"+value+"\x1b[0m" if color and role in ROLE_COLORS else value
+            lines=[paint("PHREX","PHREX | CHROMA LIVE | "+core.MODEL),
+                   paint("SYSTEM","Session history | "+("Browsing" if h.scroll else "Live")+" | "+clock_label(datetime.now().astimezone())),"-"*width]
+            lines.extend(paint(role,text) for role,text in rows)
+            lines.extend([""]*max(0,height-7-len(rows)))
+            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else "READY | Local session"
+            lines.extend([paint("PROCESSING" if busy else "SUCCESS",status),
+                          paint("YOU","YOU > "+current[-max(1,width-6):]),
+                          "Up/Down recall | PgUp/PgDn history | Esc exit"[:width],
+                          "/clear resets history + context | /help"[:width]])
+            frame="\n".join(lines)
+        if frame!=last_frame:
+            sys.stdout.write("\x1b[H\x1b[J"+frame)
+            sys.stdout.flush()
+            last_frame=frame
+    try:
+        sys.stdout.write("\x1b[?1049h\x1b[?25l")
+        while True:
+            while True:
+                try: kind,value=events.get_nowait()
+                except Empty: break
+                if kind=="chunk":
+                    if answer_item is None:
+                        answer_item=h.add("PHREX","")
+                    answer_item.text=(answer_item.text+literal(value))[:16000]
+                elif kind=="done":
+                    answer,elapsed,details=value
+                    h.context.remember(prompt,answer)
+                    h.add("SUCCESS",f"Complete: {elapsed:.1f}s"+(" | "+details if details else ""))
+                elif kind=="error":
+                    h.add("ERROR",value)
+                elif kind=="finished":
+                    busy=False
+            draw()
+            if not msvcrt.kbhit():
+                sleep(.08)
+                continue
+            ch=msvcrt.getwch()
+            if ch in ("\x00","\xe0"):
+                key=msvcrt.getwch()
+                if key=="I": h.scroll+=10
+                elif key=="Q": h.scroll=max(0,h.scroll-10)
+                elif key=="H" and h.requests:
+                    if recalled is None: draft=current; recalled=len(h.requests)
+                    recalled=max(0,recalled-1); current=h.requests[recalled]
+                elif key=="P" and recalled is not None:
+                    recalled+=1
+                    if recalled>=len(h.requests): recalled=None; current=draft
+                    else: current=h.requests[recalled]
+                continue
+            if ch in ("\x1b","\x03"):
+                return 0
+            if ch=="\b": current=current[:-1]; recalled=None; continue
+            if ch in ("\r","\n"):
+                if busy: continue
+                command=current.strip()
+                current=""; recalled=None; h.scroll=0
+                if not command: continue
+                if command.lower() in ("exit","quit","/exit"): return 0
+                if command.lower() in ("clear","/clear"):
+                    h.clear(); h.add("SYSTEM","Session history and model context cleared."); continue
+                if command.lower() in ("help","/help","/history"):
+                    h.add("SYSTEM","Up/Down recalls requests; PgUp/PgDn browses messages. /clear erases session history and context. Esc exits. Ask naturally or use ask."); continue
+                h.requests.append(command)
+                h.add("YOU",command)
+                prompt=natural_prompt(command)
+                if prompt is None:
+                    # Do not turn reserved commands into inference or allow actions.
+                    if command.lower() in ("capabilities",):
+                        h.add("SYSTEM","Local Neural Core; session-only context; no tools or cloud fallback.")
+                    else:
+                        h.add("WARNING","Command unavailable in live view. Use standard terminal for model inventory.")
+                    continue
+                busy=True; started=monotonic(); answer_item=None
+                active=Thread(target=inference_worker,args=(prompt,h.context,args,core,events,stop),daemon=True)
+                active.start()
+                continue
+            if ch.isprintable() and len(current)<2000:
+                current+=ch; recalled=None
+    except KeyboardInterrupt:
+        return 130
+    finally:
+        stop.set()
+        sys.stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l")
+        sys.stdout.flush()
+        kernel.SetConsoleMode(handle,original.value)
