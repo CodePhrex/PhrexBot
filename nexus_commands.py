@@ -3,11 +3,14 @@ from neural_nexus import NeuralNexus
 from nexus_provenance import NexusProvenance
 from learning_objectives import LearningObjectives
 
-USAGE="Usage: /phrex nexus [status | neighbors ID | inspect EDGE | link ORIGIN RELATION TARGET confirm | evidence EDGE RECORD confirm | detach EDGE RECORD confirm | unlink EDGE confirm]"
+USAGE="Usage: /phrex nexus [status | neighbors ID | inspect EDGE | link ORIGIN RELATION TARGET confirm | evidence EDGE RECORD confirm | detach EDGE RECORD confirm | unlink EDGE confirm | explore ID [1-3] | discover ID | retrieve QUERY]"
 
 def nexus_command(memory,scope,arg):
     scope=LearningObjectives._scope(scope)
     words=arg.split()
+    if words and words[0] in {"explore","discover","retrieve"}:
+        from nexus_explorer import explore_command
+        return explore_command(memory,scope,arg)
     graph=NeuralNexus(memory)
     provenance=NexusProvenance(memory)
     if not words or words==["status"]:
