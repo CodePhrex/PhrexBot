@@ -99,7 +99,14 @@ def native_respond(respond, tone=None):
             value = kwargs["text"]
             if value.strip() and len(value) <= 12000:
                 kwargs["blocks"] = plain_sections(value)
-            kwargs["mrkdwn"] = False
+            # Bolt Respond does not accept the Web API mrkdwn keyword.
+            # Literal blocks preserve untrusted content without interpreting markup.
+            if kwargs.get("blocks"):
+                kwargs["text"] = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                kwargs["unfurl_links"] = False
+                kwargs["unfurl_media"] = False
+        if not args:
+            kwargs.pop("mrkdwn", None)
         if not args and tone is not None:
             from chroma import accent
             kwargs = accent(kwargs, tone)
