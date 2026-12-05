@@ -65,3 +65,27 @@ class MemoryCommandsTests(unittest.TestCase):
                 self.assertIn("removed", cmd(f"documents remove {ident} confirm"))
                 self.assertIn("no matching", cmd("recall DNS"))
                 self.assertTrue((inbox / "T1" / "U1" / "network.md").exists())
+
+    def test_learning_commands(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "memory.db"
+            with patch.dict(os.environ, {"PHREX_MEMORY_DB": str(path), "PHREX_LEARNING_OBJECTIVES_ENABLED": "0"}):
+                def cmd(q, user="U1", team="T1"):
+                    return memory_command(q, {"user_id":user,"team_id":team}, "T1", {"U1","U2"})
+                self.assertIn("disabled", cmd("learn DNS"))
+                self.assertFalse(path.exists())
+                os.environ["PHREX_LEARNING_OBJECTIVES_ENABLED"]="1"
+                self.assertIn("Administrator", cmd("learn DNS","U3"))
+                self.assertIn("Administrator", cmd("learn DNS",team="T2"))
+                self.assertFalse(path.exists())
+                ident=cmd("learn DNS").split()[-1]
+                self.assertIn("already queued",cmd("learn dns"))
+                self.assertIn("1 queued",cmd("learn status"))
+                self.assertIn(ident,cmd("learn history"))
+                self.assertIn("No learning",cmd("learn history","U2"))
+                self.assertIn("unavailable",cmd("learn cancel "+ident,"U2"))
+                self.assertIn("Usage",cmd("learn pause"))
+                self.assertIn("Usage",cmd("learn cancel invalid"))
+                self.assertIn("cancelled",cmd("learn cancel "+ident))
+                self.assertIn("0 queued",cmd("learn status"))
+                self.assertIn("0 personal",cmd("memory status"))

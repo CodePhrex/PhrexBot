@@ -10,7 +10,7 @@ import re
 from runtime_paths import data_root
 
 _LOCK = Lock()
-_COMMANDS = frozenset("status builds progress digest alerts approvals security tasks dashboard queue executing health cancel retry history metrics diagnostics performance providers help teach remember recall correct forget knowledge memory ingest documents inbox search explain".split())
+_COMMANDS = frozenset("status builds progress digest alerts approvals security tasks dashboard queue executing health cancel retry history metrics diagnostics performance providers help teach remember recall correct forget knowledge memory ingest documents inbox search explain learn".split())
 _PROJECT_COMMANDS = frozenset("status builds progress digest alerts approvals security".split())
 _PROVIDER_MODES = frozenset("health quota metrics timing benchmark dashboard".split())
 
