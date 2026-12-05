@@ -57,3 +57,15 @@ class DocumentIngestionTests(unittest.TestCase):
         self.assertEqual(self.ingestion.inventory("T:U2")[0]["document_id"], second["document_id"])
         self.assertEqual(self.ingestion.ingest("T:U1", "U1", "network.md")["status"], "ingested")
         self.assertTrue((self.inbox / "network.md").exists())
+
+    def test_corrected_document_removal(self):
+        (self.inbox / "network.md").write_text("DNS original fact", encoding="utf-8")
+        document = self.ingestion.ingest("T:U1", "U1", "network.md")
+        row = self.memory.recall("T:U1", "DNS")[0]
+        self.assertTrue(self.memory.correct("T:U1", "U1", row["id"], "DNS corrected fact"))
+        corrected = self.memory.recall("T:U1", "DNS")[0]
+        self.assertEqual(corrected["source"], row["source"])
+        self.assertEqual(corrected["content"], "DNS corrected fact")
+        self.assertTrue(self.ingestion.remove("T:U1", document["document_id"]))
+        self.assertEqual(self.memory.recall("T:U1", "DNS"), [])
+        self.assertEqual(self.memory.count("T:U1"), 0)
