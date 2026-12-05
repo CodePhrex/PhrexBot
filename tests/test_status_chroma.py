@@ -31,3 +31,16 @@ class StatusChromaTests(unittest.TestCase):
         self.assertNotIn("<!channel>",str(p["attachments"][0]["blocks"]))
         with self.assertRaises(ValueError):
             status_payload("test","builds")
+
+    def test_approved_status_icons(self):
+        from emoji import STATUS_ICONS,status_icon
+        self.assertEqual(status_icon("Open pull requests present"),"🔀")
+        self.assertEqual(status_icon("No open pull requests"),"✅")
+        self.assertEqual(status_icon("unexpected"),"❔")
+        report="alpha: Open pull requests present | https://github.com/CodePhrex/Alpha\nbeta: No open pull requests | https://github.com/CodePhrex/Beta\ngamma: Data unavailable"
+        a=status_payload(report,"status")["attachments"][0]
+        fields=next(b["fields"] for b in a["blocks"] if "fields" in b)
+        self.assertEqual([f["text"].split(" ")[0] for f in fields],["📦","🔀","✅","❔"])
+        content="\n".join(b.get("text",{}).get("text","") for b in a["blocks"])
+        for fragment in ("🔀 *ALPHA*","✅ *BETA*","❔ gamma","📁 <https://github.com/CodePhrex/Alpha|Open repository>","🔀 <https://github.com/CodePhrex/Alpha/pulls|Pull requests>","🧪 <https://github.com/CodePhrex/Alpha/actions|CI workflows>"):
+            self.assertIn(fragment,content)
