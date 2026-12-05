@@ -51,9 +51,12 @@ class ListenerTests(unittest.TestCase):
 
     def test_wrong_route(self):
         self.assertEqual(self.post(path="/other"),(404,"not_found"))
+        self.assertEqual(self.post(body=b"x"*32768,path="/other"),(404,"not_found"))
+        self.assertEqual(self.store.pending(),[])
 
     def test_missing_signature(self):
         self.assertEqual(self.post(headers={"X-GitHub-Event":"workflow_run"}),(400,"invalid_headers"))
+        self.assertEqual(self.store.pending(),[])
 
     def test_oversized_length(self):
         self.assertEqual(self.post(body=b"",headers={**self.headers,"Content-Length":str(MAX_BODY+1)}),(413,"too_large"))

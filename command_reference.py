@@ -11,6 +11,8 @@ GROUPS.append(["Knowledge retrieval — administrator", [["search subject", "Adm
 
 GROUPS.append(["Private knowledge — administrator", [["explain question", "Explain using authorized local knowledge; opt-in required.", "explain DNS", "Private answer and retrieved source IDs."]]])
 
+GROUPS.append(["Learning objectives — administrator", [["learn subject", "Queue a learning objective; opt-in required. No research execution yet.", "learn DNS security", "Queued objective ID."], ["learn status", "Show objective counts and execution availability.", "learn status", "Queued and cancelled counts."], ["learn history", "List up to ten personal objectives.", "learn history", "Objective IDs and states."], ["learn cancel ID", "Cancel your queued objective.", "learn cancel 0123456789abcdef0123456789abcdef", "Cancelled or unavailable."]]])
+
 from textwrap import wrap
 from html import escape
 from circuit_presentation import console, module

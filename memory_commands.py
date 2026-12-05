@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from neural_memory import NeuralMemory
 
-ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox", "search"}
+ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox", "search", "learn"}
 
 
 def memory_command(question, body, team, administrators):
@@ -20,9 +20,27 @@ def memory_command(question, body, team, administrators):
     path = os.getenv("PHREX_MEMORY_DB", "")
     if not path or not Path(path).is_absolute():
         return "Neural Memory disabled: absolute PHREX_MEMORY_DB required."
+    if action == "learn" and os.getenv("PHREX_LEARNING_OBJECTIVES_ENABLED") != "1":
+        return "Learning objectives disabled."
     try:
         memory = NeuralMemory(path)
         scope = team + ":" + user
+        if action == "learn":
+            from learning_objectives import LearningObjectives
+            jobs = LearningObjectives(memory)
+            if arg.lower() in ("", "status"):
+                rows = jobs.inventory(scope, limit=100)
+                return "Learning objectives: " + str(sum(r["state"] == "queued" for r in rows)) + " queued; " + str(sum(r["state"] == "cancelled" for r in rows)) + " cancelled. Research execution unavailable."
+            if arg.lower() == "history":
+                rows = jobs.inventory(scope, limit=10)
+                return ("Learning objectives:\n" + "\n".join(r["id"] + " | " + r["state"] + " | " + r["subject"][:100] for r in rows)) if rows else "No learning objectives."
+            match = re.fullmatch(r"cancel ([a-f0-9]{32})", arg)
+            if match:
+                return "Learning objective cancelled." if jobs.cancel(scope, match[1]) else "Learning objective unavailable."
+            if arg.lower().split()[0] in {"cancel", "pause", "resume", "history", "status"}:
+                return "Usage: /phrex learn subject, status, history, or cancel ID. Research execution unavailable."
+            ident, created = jobs.queue(scope, arg)
+            return ("Learning objective queued. ID " if created else "Learning objective already queued. ID ") + ident
         if action == "search":
             if os.getenv("PHREX_MEMORY_SEARCH_ENABLED") != "1":
                 return "Neural Memory search disabled."
