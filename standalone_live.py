@@ -13,7 +13,8 @@ import textwrap
 from standalone_chroma import clock_label, relative_timestamp, role_line, ROLE_COLORS
 from standalone_conversation import Conversation
 from standalone_telemetry import InferenceStats
-from standalone_catalog import help_text, completions
+from standalone_catalog import help_text, completions, PROJECT
+from standalone_capabilities import resolve
 
 def literal(text):
     return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
@@ -99,7 +100,21 @@ def inference_worker(prompt, context, args, core, events, stop):
             iterator.close()
         events.put(("finished",None))
 
-def run_live(args, core, natural_prompt, neural_command):
+def project_worker(command, dispatch, events):
+    """Run only explicitly selected read-only commands, never inference."""
+    try:
+        entry=resolve(command)
+        if entry is None or entry[0].action not in PROJECT:
+            events.put(("project_error","Invalid project command syntax."))
+        else:
+            result=dispatch(command)
+            events.put(("project_result",result))
+    except Exception:
+        events.put(("project_error","Project gateway unavailable."))
+    finally:
+        events.put(("project_finished",None))
+
+def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=None):
     if os.name!="nt" or not sys.stdin.isatty() or not sys.stdout.isatty():
         print("Live view requires an interactive Windows console.",file=sys.stderr)
         return 2
@@ -122,7 +137,9 @@ def run_live(args, core, natural_prompt, neural_command):
         print("Live view requires VT-enabled console output.",file=sys.stderr)
         return 2
     h=History()
-    h.add("SYSTEM","Local inference only; no cloud fallback or tools. "+("Saved history enabled (plaintext on disk). Use /sessions or /new." if store else "No saved transcript."))
+    h.add("SYSTEM",("Local inference + authorized read-only project reports. Reports are not saved or sent to the model. " if project_dispatch else "Local inference only; no cloud fallback or tools. ")+("Saved history enabled (plaintext on disk). Use /sessions or /new." if store else "No saved transcript."))
+    report_view=History()
+    showing_report=False
     def persist():
         nonlocal revision
         if store is not None and key is not None:
@@ -187,15 +204,16 @@ def run_live(args, core, natural_prompt, neural_command):
         if width<28 or height<10:
             frame="Resize terminal to at least 30 x 10."
         else:
-            rows=window_rows(h,width,height,monotonic())
+            visible=report_view if showing_report else h
+            rows=window_rows(visible,width,height,monotonic())
             def paint(role,value):
                 value=literal(value)[:width]
                 return "\x1b["+ROLE_COLORS[role]+"m"+value+"\x1b[0m" if color and role in ROLE_COLORS else value
             lines=[paint("PHREX","PHREX | CHROMA LIVE | "+core.MODEL),
-                   paint("SYSTEM","Session history | "+("Browsing" if h.scroll else "Live")+" | "+clock_label(datetime.now().astimezone())),"-"*width]
+                   paint("SYSTEM","Session history | "+("Unsaved project report" if showing_report else ("Browsing" if h.scroll else "Live"))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
             lines.extend(paint(role,text) for role,text in rows)
             lines.extend([""]*max(0,height-7-len(rows)))
-            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else "READY | Local session"
+            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else ("READY | Project report (unsaved)" if showing_report else "READY | Local session")
             lines.extend([paint("PROCESSING" if busy else "SUCCESS",status),
                           paint("YOU","YOU > "+current[-max(1,width-6):]),
                           "Up/Down recall | PgUp/PgDn history | Esc exit"[:width],
@@ -221,6 +239,12 @@ def run_live(args, core, natural_prompt, neural_command):
                     h.add("SUCCESS",f"Complete: {elapsed:.1f}s"+(" | "+details if details else ""))
                 elif kind=="error":
                     h.add("ERROR",value)
+                elif kind=="project_result":
+                    report_view.add("PHREX" if value.status=="ok" else "WARNING",value.title+"\n"+value.text)
+                elif kind=="project_error":
+                    report_view.add("WARNING",value)
+                elif kind=="project_finished":
+                    busy=False
                 elif kind=="finished":
                     busy=False
                     persist()
@@ -231,8 +255,9 @@ def run_live(args, core, natural_prompt, neural_command):
             ch=msvcrt.getwch()
             if ch in ("\x00","\xe0"):
                 key=msvcrt.getwch()
-                if key=="I": h.scroll+=10
-                elif key=="Q": h.scroll=max(0,h.scroll-10)
+                visible=report_view if showing_report else h
+                if key=="I": visible.scroll+=10
+                elif key=="Q": visible.scroll=max(0,visible.scroll-10)
                 elif key=="H" and h.requests:
                     if recalled is None: draft=current; recalled=len(h.requests)
                     recalled=max(0,recalled-1); current=h.requests[recalled]
@@ -254,6 +279,15 @@ def run_live(args, core, natural_prompt, neural_command):
                 command=current.strip()
                 current=""; recalled=None; h.scroll=0
                 if not command: continue
+                showing_report=False
+                if project_dispatch is not None and command.lower().split()[0] in PROJECT:
+                    report_view.clear()
+                    report_view.add("YOU",command)
+                    showing_report=True
+                    busy=True; started=monotonic()
+                    active=Thread(target=project_worker,args=(command,project_dispatch,events),daemon=True)
+                    active.start()
+                    continue
                 if command.lower() in ("exit","quit","/exit"): return 0
                 if session_command(command): continue
                 if command.lower() in ("clear","/clear"):
