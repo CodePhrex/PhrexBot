@@ -28,4 +28,10 @@ def answer_private(memory, retrieval, question, body, team, administrators, mode
         answer = ai.answer(question, {"policy": EVIDENCE_POLICY, "private_evidence": context.evidence},
                            user_id=body["user_id"], team_id=body["team_id"],
                            expected_team=team, administrators=administrators)
-    return answer + "\n\nRetrieved source IDs: " + ", ".join(context.source_ids)
+    # Reserve delivery capacity for the authoritative retrieved IDs.
+    suffix = "\n\nRetrieved source IDs: " + ", ".join(context.source_ids)
+    budget = 3000 - len(suffix)
+    if len(answer) > budget:
+        marker = "\n[Answer truncated]"
+        answer = answer[:budget - len(marker)] + marker
+    return answer + suffix
