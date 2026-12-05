@@ -13,6 +13,8 @@ GROUPS.append(["Private knowledge — administrator", [["explain question", "Exp
 
 GROUPS.append(["Learning objectives — administrator", [["learn subject", "Queue a learning objective; opt-in required. No research execution yet.", "learn DNS security", "Queued objective ID."], ["learn status", "Show objective counts and execution availability.", "learn status", "Queued and cancelled counts."], ["learn history", "List up to ten personal objectives.", "learn history", "Objective IDs and states."], ["learn cancel ID", "Cancel your queued objective.", "learn cancel 0123456789abcdef0123456789abcdef", "Cancelled or unavailable."]]])
 
+GROUPS.append(["Research review — administrator", [["learn candidates [page]", "List up to ten research candidates per page; review opt-in required.", "learn candidates", "Candidate IDs and review states."], ["learn review ID [page]", "Read the candidate in 1800-character pages before approval.", "learn review ID 1", "Source, digest and content page."], ["learn approve ID confirm", "Publish explicitly reviewed research; not a guarantee of accuracy.", "learn approve ID confirm", "Published knowledge ID or unavailable."], ["learn reject ID confirm", "Reject a candidate without publishing.", "learn reject ID confirm", "Rejected or unavailable."], ["learn sources", "List configured source endpoints.", "learn sources", "Approved source registry."]]])
+
 from textwrap import wrap
 from html import escape
 from circuit_presentation import console, module
