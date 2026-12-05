@@ -19,6 +19,16 @@ def circuit_final_payload(answer, request_id, elapsed):
         from operational_navigation import operational_blocks
         payload["blocks"] = operational_blocks(answer) + [payload["blocks"][-1]]
     if isinstance(answer, AttributedAnswer):
-        from chroma import accent
-        payload = accent(payload, "operational" if answer.tier == "Operational Intelligence" else "neural")
+        from chroma import accent, provider_tone
+        payload = accent(payload, provider_tone(answer.tier))
     return payload
+
+def processing_payload(stage, request_id):
+    """Private progress notice, separate from final provider output."""
+    from chroma import accent
+    ref=request_id[-4:]
+    fallback=f"Processing | {stage} | Ref {ref}"
+    fallback=fallback.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+    return accent({"text":fallback,"blocks":[header("PHREX | PROCESSING"),
+        *plain_sections(stage),context(f"Ref {ref}")],"response_type":"ephemeral",
+        "unfurl_links":False,"unfurl_media":False},"processing")
