@@ -71,7 +71,7 @@ class NeuralMemory:
         content = self._validate(content, 16000)
         with self._db() as db:
             return db.execute(
-                "UPDATE knowledge SET content=?, actor=?, source=?, created_at=? WHERE scope=? AND id=?",
+                "UPDATE knowledge SET content=?, actor=?, source=CASE WHEN source LIKE 'document:%' THEN source ELSE ? END, created_at=? WHERE scope=? AND id=?",
                 (content, actor, "manual correction", datetime.now(timezone.utc).isoformat(), scope, ident)
             ).rowcount == 1
 
