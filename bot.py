@@ -53,66 +53,13 @@ def task_snapshot(path):
         return "Task snapshot unavailable: invalid or unreadable report."
 
 def report(command, repos, token):
-    parts = command.lower().split()
-    action = parts[0] if parts else "help"
-    if action == "help":
-        return HELP
-    if action == "tasks":
-        return task_snapshot(os.getenv("PHREX_TASK_SNAPSHOT")) if len(parts) == 1 else HELP
+    from project_reports import project_report
+    action = (command.lower().split() or ["help"])[0]
     if action in PENDING:
         return "This command is not implemented yet."
-    if action not in {"status", "builds", "progress", "digest", "alerts", "approvals", "security"} or len(parts) > 2:
-        return HELP
-    if len(parts) == 2 and parts[1] not in repos:
-        return "Unknown project. Available: " + ", ".join(repos)
-    selected = {parts[1]: repos[parts[1]]} if len(parts) == 2 else repos
-    lines = ["CODEPHREX | COMMAND CENTER"]
-    def inspect(item):
-        alias, repo = item
-        try:
-            if action == "status":
-                data = github(repo, "pulls?state=open&per_page=1", token)
-                state = "Open pull requests present" if data else "No open pull requests"
-            elif action == "approvals":
-                data = github(repo, "pulls?state=open&per_page=10", token)
-                candidates = []
-                for pr in data:
-                    if pr.get("draft"):
-                        continue
-                    number = int(pr["number"])
-                    requested = len(pr.get("requested_reviewers", [])) + len(pr.get("requested_teams", []))
-                    candidates.append(f"#{number} ({requested} requested reviewers/teams)")
-                state = "Open non-draft PRs (first 10; not a mergeability verdict): " + (", ".join(candidates) or "none returned")
-            elif action == "alerts":
-                data = github(repo, "actions/runs?status=completed&per_page=10", token).get("workflow_runs", [])
-                failed = [f"{r['id']} ({r['conclusion']})" for r in data if r.get("conclusion") in {"failure", "timed_out", "action_required"}]
-                state = "Failed/action-required runs among latest 10 completed: " + (", ".join(failed) or "none returned")
-            elif action == "security":
-                data = github(repo, "dependabot/alerts?state=open&per_page=10", token)
-                counts = {}
-                for alert in data:
-                    severity = alert.get("security_advisory", {}).get("severity", "unknown")
-                    if severity not in {"critical", "high", "medium", "low"}:
-                        severity = "unknown"
-                    counts[severity] = counts.get(severity, 0) + 1
-                state = "Open Dependabot alerts returned (max 10): " + str(len(data))
-                if counts:
-                    state += "; " + ", ".join(f"{k}: {v}" for k, v in sorted(counts.items()))
-            elif action == "progress":
-                data = github(repo, "commits?per_page=1", token)
-                state = "Latest commit " + data[0]["sha"][:7] if data else "No commits returned"
-            else:
-                data = github(repo, "actions/runs?per_page=1", token).get("workflow_runs", [])
-                state = (data[0].get("conclusion") or data[0].get("status") or "Unknown") if data else "No workflow runs returned"
-            if action == "digest":
-                prs = github(repo, "pulls?state=open&per_page=1", token)
-                state = "Latest workflow: " + state + ("; open PRs present" if prs else "; no open PRs")
-            return f"{alias}: {state} | https://github.com/{repo}"
-        except (requests.RequestException, ValueError, KeyError, TypeError):
-            return f"{alias}: Data unavailable"
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        lines.extend(pool.map(inspect, selected.items()))
-    return "\n".join(lines)
+    return project_report(command, repos, token, fetch=github,
+                          snapshot=lambda: task_snapshot(os.getenv("PHREX_TASK_SNAPSHOT")),
+                          help_text=HELP)
 
 from renderer import blocks
 
