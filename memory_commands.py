@@ -29,6 +29,9 @@ def memory_command(question, body, team, administrators):
             if arg.lower().split()[:1] in [["candidates"], ["review"], ["approve"], ["reject"], ["sources"]]:
                 from research_commands import research_command
                 return research_command(memory, arg, body, team, administrators)
+            if arg.lower().split()[:1] == ["coverage"]:
+                from brilliance_coverage import coverage_report
+                return coverage_report(memory, scope, arg)
             if arg.lower().split()[:1] == ["enroll"]:
                 from brilliance_enrollment import enrollment_command
                 return enrollment_command(memory, scope, arg)
