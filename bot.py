@@ -168,7 +168,8 @@ def main(shutdown_requested=None):
             return
         if question.strip().lower() in ("", "help"):
             ack()
-            respond(text=HELP, blocks=help_blocks(), response_type="ephemeral")
+            from command_reference import help_payload
+            respond(**help_payload())
             return
         if question.strip().lower().split()[:1] == ["retry"]:
             ack()
@@ -275,10 +276,14 @@ def main(shutdown_requested=None):
     from service_shutdown import run_socket
     from lifecycle_intelligence import Lifecycle
     lifecycle = Lifecycle(app.client, team, router is not None, len(repos), shutdown_requested is not None, audit)
+    from research_timer import ResearchTimer
+    research_timer = ResearchTimer(os.environ, audit)
     clean_exit = False
     try:
+        if shutdown_requested is not None:
+            research_timer.start()
         factory = lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"])
-        stops = (resource_stop, log_stop, retention_stop, resource_audit_stop)
+        stops = (resource_stop, log_stop, retention_stop, resource_audit_stop, research_timer)
         if shutdown_requested is None:
             run_socket(factory, stops, on_connected=lifecycle.connected)
         else:
@@ -293,6 +298,8 @@ def main(shutdown_requested=None):
         audit.error("Application runtime failed")
         raise
     finally:
+        research_timer.set()
+        research_timer.join()
         resource_audit_stop.set()
         resource_stop.set()
         log_stop.set()

@@ -6,12 +6,16 @@ COLORS = MappingProxyType({
     "operational": "#006CFF", "success": "#22C55E", "neural": "#8B5CF6",
     "warning": "#EAB308", "transition": "#F97316", "critical": "#EF4444",
     "sentinel": "#00D9FF", "neutral": "#94A3B8",
+    "memory": "#8B5CF6", "brilliance": "#38BDF8", "nexus": "#00D9FF",
+    "experience": "#14B8A6",
 })
 LABELS = MappingProxyType({
     "operational": "🔵 Operational Intelligence", "success": "🟢 Success",
     "neural": "🟣 Neural Intelligence", "warning": "🟡 Warning",
     "transition": "🟠 Transition", "critical": "🔴 Critical",
     "sentinel": "🔷 CI Sentinel", "neutral": "⚪ Information",
+    "memory": "🟣 Neural Memory", "brilliance": "🔵 Phrex Brilliance",
+    "nexus": "🔷 Neural Nexus", "experience": "🟢 Experiential Intelligence",
 })
 
 def accent(payload, tone):
@@ -57,4 +61,14 @@ def command_tone(text):
                     "security","tasks","dashboard","health","providers","metrics",
                     "diagnostics","performance","history","queue","executing"):
         return "operational"
+    if parts[0] in ("teach","remember","recall","correct","forget","knowledge","memory","ingest","documents","inbox","search"):
+        return "memory"
+    if parts[0] in ("learn","master","brilliance"):
+        return "brilliance"
+    if parts[0] == "nexus":
+        return "nexus"
+    if parts[0] == "experience":
+        return "experience"
+    if parts[0] == "explain":
+        return "neural"
     return None

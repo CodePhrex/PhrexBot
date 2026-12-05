@@ -27,3 +27,19 @@ class SourceIntakeTests(unittest.TestCase):
                               ("title","TOKEN=example"),("title","bad\x00text")):
             with self.assertRaises(ValueError):
                 intake("sqlite-docs",url,title,content)
+
+    def test_reviewed_linux_endpoints(self):
+        expected = {
+            "linux-kernel": "https://docs.kernel.org/",
+            "linux-man": "https://man7.org/linux/man-pages/index.html",
+            "linux-bash": "https://www.gnu.org/software/bash/manual/html_node/What-is-Bash_003f.html",
+        }
+        for source, url in expected.items():
+            self.assertEqual(source_url(source), url)
+            self.assertEqual(intake(source,url,"Documentation","Public example").url,url)
+            for altered in (url+"?other=1",url+"#section","https://localhost/"):
+                with self.assertRaises(ValueError):
+                    intake(source,altered,"Documentation","Public example")
+        for rejected in ("linux-systemd","linux-ubuntu"):
+            with self.assertRaises(ValueError):
+                source_url(rejected)

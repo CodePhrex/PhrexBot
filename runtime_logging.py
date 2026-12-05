@@ -10,6 +10,12 @@ EVENTS = frozenset({
     "natural intelligence unavailable", "Discovery notification unavailable",
     "Application runtime starting", "Application runtime stopped",
     "Application runtime failed",
+    "Research scheduler started", "Research scheduler stopped",
+    "Research candidate ready for review", "Research subject unsupported",
+    "Research relevance insufficient", "Research acquisition rejected",
+    "Research execution lease lost", "Research configuration rejected",
+    "Research database unavailable", "Research execution failed",
+    "Research scheduler shutdown incomplete",
 })
 
 class EventFilter(logging.Filter):
