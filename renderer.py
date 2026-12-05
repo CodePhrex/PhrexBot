@@ -110,3 +110,27 @@ def blocks(text, command='help'):
     output.append({"type": "context", "elements": [{"type": "plain_text", "text": DIVISION.upper() + " | " + classification}]})
     output.append({"type": "context", "elements": [{"type": "mrkdwn", "text": command_emoji(command) + " " + TAGLINE}, {"type": "plain_text", "text": "Read-only snapshot | " + datetime.now(timezone.utc).isoformat(timespec="seconds")}]})
     return digest_circuit(output) if command == 'digest' else output
+
+
+def status_payload(text, command):
+    """Color status reports without moving interactive controls into attachments."""
+    from chroma import COLORS
+    from visual_presentation import context
+    if command.strip().lower().split()[:1] != ["status"]:
+        raise ValueError("Expected status command")
+    prepared=blocks(text,"status")
+    # Convert only repository navigation buttons into equivalent trusted inline
+    # links. All other renderers retain their existing interactive layout.
+    for block in prepared:
+        accessory=block.pop("accessory",None)
+        if accessory is not None:
+            url=accessory.get("url","")
+            if re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",url) and not any(p in {".",".."} for p in url.split("/")[-2:]):
+                block["text"]["text"]+="\n<"+url+"|Open repository>"
+            else:
+                # Never discard a control or transform an unexpected destination.
+                return {"text":text,"blocks":blocks(text,"status"),"response_type":"ephemeral"}
+    # Explicit attachment avoids duplicate visible top-level text.
+    return {"attachments":[{"color":COLORS["operational"],
+            "fallback":text,"blocks":[context("🔵 Operational Intelligence"),*prepared]}],
+            "response_type":"ephemeral","unfurl_links":False,"unfurl_media":False}
