@@ -79,8 +79,26 @@ def main(argv=None):
     parser.add_argument("--no-color",action="store_true")
     parser.add_argument("--live",action="store_true",help="Interactive Windows conversation workspace")
     parser.add_argument("--save-history",action="store_true",help="Opt in to local plaintext transcript storage")
+    credentials=parser.add_mutually_exclusive_group()
+    credentials.add_argument("--remember-token",action="store_true",help="Prompt and save the project token in Windows Credential Manager")
+    credentials.add_argument("--prompt-token",action="store_true",help="Bypass the saved project token")
+    credentials.add_argument("--forget-token",action="store_true",help="Delete only the PHREX saved project token and exit")
     parser.add_argument("command",nargs="*")
     args=parser.parse_args(argv)
+    if args.forget_token:
+        if args.command or args.project or args.port is not None or args.session or args.project_session or args.neural or args.live or args.live_projects or args.save_history or args.json or args.tokens is not None or args.keep_alive is not None:
+            parser.error("--forget-token must be used alone")
+        if not sys.stdin.isatty(): parser.error("Credential management requires an interactive console")
+        from standalone_credentials import forget
+        try:
+            print("Stored PHREX credential removed." if forget() else "No stored PHREX credential.")
+            return 0
+        except OSError:
+            print("Credential deletion failed.",file=sys.stderr)
+            return 2
+    if (args.remember_token or args.prompt_token) and not (args.project_session or args.live_projects):
+        parser.error("Credential options require project routing")
+    args.credential_source="not applicable"
     if args.live_projects and not (args.live and args.neural):
         parser.error("--live-projects requires --neural --live")
     if args.save_history and not args.live:
@@ -109,12 +127,13 @@ def main(argv=None):
             with warnings.catch_warnings():
                 warnings.simplefilter("error",getpass.GetPassWarning)
                 if args.project_session or args.live_projects:
-                    github_token=getpass.getpass("Independent fine-grained GitHub token (read-only): ")
+                    from standalone_credentials import acquire
+                    github_token,args.credential_source=acquire(lambda: getpass.getpass("Independent fine-grained GitHub token (read-only): "),remember=args.remember_token,force=args.prompt_token)
                 else:
                     secret=getpass.getpass("Gateway credential: ")
             if secret is not None:
                 credential_digest(secret)
-        except (ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):
+        except (OSError,ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):
             print(role_line("WARNING","Credential input unavailable."),file=sys.stderr)
             return 2
     if not args.neural and (args.tokens is not None or args.keep_alive is not None):
