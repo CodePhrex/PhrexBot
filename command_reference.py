@@ -35,6 +35,12 @@ GROUPS.append(["Neural Nexus — administrator", [
 ["nexus unlink EDGE confirm","Remove an asserted relationship.","nexus unlink EDGE confirm","Removed or unavailable."]
 ]])
 
+GROUPS.append(["Neural Nexus exploration — administrator", [
+["nexus explore ID [1-3]","Explore a bounded graph of asserted connections.","nexus explore ID 2","Numbered nodes and directed links."],
+["nexus discover ID","Rank local lexical relationship proposals.","nexus discover ID","Unconfirmed proposals."],
+["nexus retrieve QUERY","Preview graph-assisted retrieval; metadata only.","nexus retrieve Linux kernel","Scoped record IDs and retrieval kinds."]
+]])
+
 from textwrap import wrap
 from html import escape
 from circuit_presentation import console, module
