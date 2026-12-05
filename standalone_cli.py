@@ -9,7 +9,7 @@ from time import monotonic
 from standalone_capabilities import COMMANDS
 from standalone_conversation import Conversation
 from standalone_telemetry import Heartbeat, InferenceStats, banner
-from standalone_chroma import role_line, role_prefix, user_prompt, ProcessingDisplay, turn_header, ResponseStream
+from standalone_chroma import role_line, role_prefix, user_prompt, ProcessingDisplay, turn_header, ResponseStream, result_role
 from contextlib import nullcontext
 from standalone_session import local_session, project_inventory
 import standalone_neural_core as neural_core
@@ -50,8 +50,6 @@ def connected(command,port,secret):
     finally:
         conn.close()
 
-COLORS={"neutral":"36","operational":"34","warning":"33","critical":"31"}
-
 def safe_text(value):
     # Neutralize terminal control sequences, including C1 and bidi controls.
     return "".join(c if c in "\n\t" or (c.isprintable() and not 0x7f<=ord(c)<=0x9f) else "?" for c in value)
@@ -59,11 +57,12 @@ def safe_text(value):
 def render(result,*,color=False,json_output=False):
     if json_output:
         return json.dumps(asdict(result),ensure_ascii=True)
-    lines=[safe_text(result.title),*safe_text(result.text).splitlines()]
-    bar="│"
-    if color:
-        bar="\x1b["+COLORS.get(result.tone,"36")+"m│\x1b[0m"
-    return "\n".join(bar+" "+line for line in lines)
+    role=result_role(result.status,result.tone)
+    title=safe_text(result.title).replace("\n"," ").replace("\t"," ")
+    bar=role_prefix(role,color)
+    return "\n".join([turn_header(role,title,color),
+        *(bar+" "+line for line in safe_text(result.text).splitlines())])
+
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description="PHREX standalone intelligence prototype")
@@ -107,7 +106,7 @@ def main(argv=None):
             if secret is not None:
                 credential_digest(secret)
         except (ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):
-            print("Credential input unavailable.",file=sys.stderr)
+            print(role_line("WARNING","Credential input unavailable."),file=sys.stderr)
             return 2
     if not args.neural and (args.tokens is not None or args.keep_alive is not None):
         parser.error("Inference options require --neural")
@@ -117,7 +116,7 @@ def main(argv=None):
         with local_session(projects=args.project,github_token=github_token) if (args.session or args.project_session) else nullcontext(None) as session:
             return run_terminal(args,session.port if session else args.port,session.secret if session else secret)
     except (OSError,ValueError):
-        print("Local session gateway unavailable or invalid configuration.",file=sys.stderr)
+        print(role_line("ERROR","Local session gateway unavailable or invalid configuration."),file=sys.stderr)
         return 2
 
 def run_terminal(args,port,credential):

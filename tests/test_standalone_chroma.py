@@ -76,3 +76,14 @@ class ChromaTests(unittest.TestCase):
         self.assertEqual(text,"\u2502 "+fence+"python\n\u2502 "+"x"*1000+"\n\u2502 "+fence+"\n")
         self.assertLess(len(out),20)
         self.assertIn("\x1b[96m"+"x"*1000,"".join(out))
+
+    def test_command_roles_and_json(self):
+        from standalone_cli import render
+        from standalone_commands import CommandResult
+        import json
+        for status,tone,role in (("ok","neutral","SYSTEM"),("ok","operational","SYSTEM"),("unavailable","warning","WARNING"),("denied","critical","ERROR"),("invalid","warning","WARNING")):
+            result=CommandResult(status,"Title","%s"%tone,"Body")
+            output=render(result)
+            self.assertIn(role+" |",output)
+            self.assertIn("Body",output)
+            self.assertEqual(json.loads(render(result,json_output=True)),{"status":status,"title":"Title","tone":tone,"text":"Body"})

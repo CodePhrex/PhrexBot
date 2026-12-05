@@ -110,3 +110,11 @@ class ResponseStream:
         self._emit(self.probe)
         self.probe = None
         self._flush()
+
+def result_role(status, tone):
+    """Classify trusted result metadata, never model-generated prose."""
+    if tone == "critical" or status == "denied":
+        return "ERROR"
+    if status != "ok" or tone == "warning":
+        return "WARNING"
+    return "SYSTEM"
