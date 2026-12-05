@@ -9,6 +9,8 @@ GROUPS.append(["Document ingestion — administrator",[["ingest filename","Admin
 
 GROUPS.append(["Knowledge retrieval — administrator", [["search subject", "Administrator: ranked local knowledge search; opt-in required.", "search DNS", "Ranked personal knowledge previews and IDs."]]])
 
+GROUPS.append(["Private knowledge — administrator", [["explain question", "Explain using authorized local knowledge; opt-in required.", "explain DNS", "Private answer and retrieved source IDs."]]])
+
 from textwrap import wrap
 from html import escape
 from circuit_presentation import console, module
