@@ -19,7 +19,7 @@ class StandaloneCLITests(unittest.TestCase):
         result=CommandResult("ok","PHREX","neutral","hello\x1b[31m\x85\u202e")
         self.assertNotIn("\x1b",render(result))
         self.assertNotIn("\u202e",render(result))
-        self.assertIn("\x1b[36m",render(result,color=True))
+        self.assertIn("\x1b[37m",render(result,color=True))
         self.assertIn('"status": "ok"',render(result,json_output=True))
 
     def test_live_gateway(self):
