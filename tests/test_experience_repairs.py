@@ -1,5 +1,6 @@
 import tempfile,unittest,sqlite3,json
 from pathlib import Path
+from contextlib import closing
 from neural_memory import NeuralMemory
 from ci_sentinel import IncidentStore
 from ci_sentinel_repair import RepairQueue
@@ -13,7 +14,7 @@ class RepairExperienceTests(unittest.TestCase):
             IncidentStore(p); RepairQueue(p)
             m=NeuralMemory(Path(d)/"memory.db")
             repo="CodePhrex/PhrexBot"; scope="T1:U1"
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db, db:
                 for run,state,receipt in [(1,"recovered",json.dumps({"run_id":10,"head_sha":"b"*40,"attempt":1})),(2,"blocked",None),(3,"dead",None),(4,"dispatched","candidate"),(5,"recovered","invalid"),(6,"recovered",json.dumps({"run_id":6,"head_sha":"a"*40,"attempt":1}))]:
                     db.execute("INSERT INTO ci_incidents(repository,run_id,attempt,head_sha,conclusion,received_at) VALUES(?,?,?,?,?,?)",(repo,run,1,"a"*40,"failure","fixture"))
                     db.execute("INSERT INTO ci_repair(repository,run_id,attempt,head_sha,state,receipt) VALUES(?,?,?,?,?,?)",(repo,run,1,"a"*40,state,receipt))
@@ -27,7 +28,7 @@ class RepairExperienceTests(unittest.TestCase):
             self.assertEqual(p.read_bytes(),before)
             self.assertEqual(ExperienceStore(m).inventory("T1:U2"),[])
             self.assertEqual(m.count(scope),0)
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db, db:
                 db.execute("UPDATE ci_repair SET state='recovered',receipt=? WHERE run_id=4",(json.dumps({"run_id":4,"head_sha":"a"*40,"attempt":2}),))
             self.assertEqual(collect_repairs(m,scope,p,repositories={repo},enabled=True)["recorded"],1)
             self.assertEqual(collect_repairs(m,scope,p,repositories={"CodePhrex/DroidLab"},enabled=True)["skipped"],6)
