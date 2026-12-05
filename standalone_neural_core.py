@@ -77,7 +77,7 @@ def generate(prompt):
     return answer
 
 
-def stream_generate(prompt, *, num_predict=256, keep_alive="2m", conversation=None):
+def stream_generate(prompt, *, num_predict=256, keep_alive="2m", conversation=None, stats=None):
     """Yield validated text fragments; completion requires a final done frame.
     Read timeout is inactivity-based, not a guaranteed cancellation deadline.
     Closing the iterator closes the HTTP response; daemon cancellation is not assured.
@@ -90,6 +90,11 @@ def stream_generate(prompt, *, num_predict=256, keep_alive="2m", conversation=No
         from standalone_conversation import Conversation
         if type(conversation) is not Conversation:
             raise ValueError("Invalid conversation")
+    if stats is not None:
+        from standalone_telemetry import InferenceStats
+        if type(stats) is not InferenceStats:
+            raise ValueError("Invalid telemetry collector")
+    final_frame=None
     started=monotonic()
     total=0
     chars=0
@@ -140,9 +145,13 @@ def stream_generate(prompt, *, num_predict=256, keep_alive="2m", conversation=No
                         if chars>16000:
                             raise CoreUnavailable("Local inference exceeded text budget")
                         done=frame["done"]
+                        if done:
+                            final_frame=frame
                         if text:
                             yield text
                 if pending.strip() or not done or not chars:
                     raise CoreUnavailable("Incomplete local inference stream")
+                if stats is not None:
+                    stats.capture(final_frame)
     except (requests.RequestException,ValueError,UnicodeError,RecursionError):
         raise CoreUnavailable("Local inference stream failed") from None
