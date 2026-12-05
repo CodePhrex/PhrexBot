@@ -20,3 +20,25 @@ class ChromaTests(unittest.TestCase):
             self.assertLess(text.index("PHREX |"),text.index("Hello world"))
             self.assertLess(text.index("Hello world"),text.index("SUCCESS |"))
             self.assertNotIn("\x1b",text)
+
+    def test_transient_processing_cleanup(self):
+        from standalone_chroma import ProcessingDisplay
+        events=[]
+        progress=ProcessingDisplay(events.append,True)
+        progress.update("Waiting")
+        progress.update("Still waiting")
+        progress.close()
+        progress.close()
+        self.assertEqual(len(events),3)
+        self.assertEqual(events[-1],"\r\x1b[2K")
+        self.assertTrue(all(e.startswith("\r\x1b[2K") for e in events))
+
+    def test_plain_processing(self):
+        from standalone_chroma import ProcessingDisplay
+        events=[]
+        progress=ProcessingDisplay(events.append)
+        progress.update("Waiting")
+        progress.close()
+        self.assertEqual(len(events),1)
+        self.assertTrue(events[0].endswith("\n"))
+        self.assertNotIn("\x1b",events[0])
