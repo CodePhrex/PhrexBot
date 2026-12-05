@@ -25,6 +25,16 @@ GROUPS.append(["Brilliance — administrator", [
 ["learn assess Linux","Assess retrieval of intact approved records.","learn assess Linux","Testable objectives and hits."]
 ]])
 
+GROUPS.append(["Neural Nexus — administrator", [
+["nexus [status]","Count stored asserted links; Nexus opt-in required.","nexus","Relationship and attachment counts."],
+["nexus neighbors ID","List up to ten asserted relationships.","nexus neighbors ID","Edge IDs and endpoint IDs."],
+["nexus inspect EDGE","Inspect current relationship evidence.","nexus inspect EDGE","Revision-bound evidence IDs."],
+["nexus link ORIGIN RELATION TARGET confirm","Assert a relationship between owned records.","nexus link ID supports ID confirm","Relationship ID."],
+["nexus evidence EDGE RECORD confirm","Attach a separate owned evidence record.","nexus evidence EDGE ID confirm","Attached or unavailable."],
+["nexus detach EDGE RECORD confirm","Remove an evidence attachment.","nexus detach EDGE ID confirm","Detached or unavailable."],
+["nexus unlink EDGE confirm","Remove an asserted relationship.","nexus unlink EDGE confirm","Removed or unavailable."]
+]])
+
 from textwrap import wrap
 from html import escape
 from circuit_presentation import console, module
