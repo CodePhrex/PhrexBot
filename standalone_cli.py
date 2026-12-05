@@ -5,6 +5,8 @@ import http.client
 import json
 import os
 import sys
+from contextlib import nullcontext
+from standalone_session import local_session
 from uuid import uuid4
 from dataclasses import asdict
 from standalone_commands import CommandResult
@@ -59,7 +61,9 @@ def render(result,*,color=False,json_output=False):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description="PHREX standalone intelligence prototype")
-    parser.add_argument("--port",type=int,help="Explicit local gateway port; otherwise offline")
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument("--port",type=int,help="Explicit local gateway port; otherwise offline")
+    mode.add_argument("--session",action="store_true",help="Start an ephemeral catalog-only loopback gateway")
     parser.add_argument("--json",action="store_true")
     parser.add_argument("--no-color",action="store_true")
     parser.add_argument("command",nargs="*")
@@ -82,14 +86,22 @@ def main(argv=None):
         except (ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):
             print("Credential input unavailable.",file=sys.stderr)
             return 2
+    try:
+        with local_session() if args.session else nullcontext(None) as session:
+            return run_terminal(args,session.port if session else args.port,session.secret if session else secret)
+    except OSError:
+        print("Local session gateway unavailable.",file=sys.stderr)
+        return 2
+
+def run_terminal(args,port,credential):
     color=sys.stdout.isatty() and not args.no_color and "NO_COLOR" not in os.environ
     def run(command):
-        result=offline(command) if args.port is None else connected(command,args.port,secret)
+        result=offline(command) if port is None else connected(command,port,credential)
         print(render(result,color=color,json_output=args.json))
         return 0 if result.status=="ok" else 1
     if args.command:
         return run(" ".join(args.command))
-    print("PHREX | STANDALONE — "+("OFFLINE" if args.port is None else "LOCAL GATEWAY"))
+    print("PHREX | STANDALONE — "+("SESSION GATEWAY — OFFLINE CAPABILITIES" if args.session else ("OFFLINE" if port is None else "LOCAL GATEWAY")))
     print("Type help for available commands; exit to leave.")
     while True:
         try:
