@@ -42,3 +42,12 @@ class ChromaTests(unittest.TestCase):
         self.assertEqual(len(events),1)
         self.assertTrue(events[0].endswith("\n"))
         self.assertNotIn("\x1b",events[0])
+
+    def test_timestamped_turn(self):
+        from standalone_chroma import local_timestamp, turn_header
+        from datetime import datetime
+        stamp=datetime.fromisoformat(local_timestamp())
+        self.assertIsNotNone(stamp.utcoffset())
+        with patch("standalone_chroma.local_timestamp",return_value="2026-12-05T08:00:00-05:00"):
+            self.assertIn("[2026-12-05T08:00:00-05:00]",user_prompt())
+            self.assertIn("PHREX | [2026-12-05T08:00:00-05:00]",turn_header("PHREX","Answer"))
