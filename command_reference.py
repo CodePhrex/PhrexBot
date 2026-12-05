@@ -41,6 +41,17 @@ GROUPS.append(["Neural Nexus exploration — administrator", [
 ["nexus retrieve QUERY","Preview graph-assisted retrieval; metadata only.","nexus retrieve Linux kernel","Scoped record IDs and retrieval kinds."]
 ]])
 
+GROUPS.append(["Experiential Intelligence — administrator", [
+["experience [status]","Inspect recorded experience counts; opt-in required.","experience","Experience and lesson coverage."],
+["experience history","List ten scoped observations.","experience history","Experience IDs and classifications."],
+["experience lessons","List five reviewed or quarantined lessons.","experience lessons","Lesson IDs and review states."],
+["experience propose ID","Quarantine a deterministic lesson.","experience propose ID","Candidate ID."],
+["experience approve ID confirm","Approve a scoped lesson; no publication.","experience approve ID confirm","Approved or unavailable."],
+["experience reject ID confirm","Reject a scoped lesson.","experience reject ID confirm","Rejected or unavailable."],
+["experience evaluate","Measure review coverage, not factual accuracy.","experience evaluate","Recorded observation coverage."],
+["experience retrieve QUERY","Retrieve approved scoped lessons.","experience retrieve recovery","Relevant reviewed lessons."]
+]])
+
 from textwrap import wrap
 from html import escape
 from circuit_presentation import console, module
