@@ -1,4 +1,6 @@
 import http.client
+import socket
+from gateway_audit import GatewayAudit, RequestBudget
 import threading
 import unittest
 from time import time
@@ -16,7 +18,8 @@ class GatewayHTTPTests(unittest.TestCase):
         self.registry=CredentialRegistry([Credential(credential_digest(self.secret),p,int(time())+60)])
         self.fetch=Mock()
         self.dispatch=Dispatcher(Authorization([Grant(p,Capability.CATALOG)]),fetch=self.fetch)
-        self.server=create_server(self.registry,self.dispatch)
+        self.audit=GatewayAudit()
+        self.server=create_server(self.registry,self.dispatch,audit=self.audit,budget=RequestBudget(3,60),request_timeout=0.8)
         self.thread=threading.Thread(target=self.server.serve_forever,kwargs={"poll_interval":0.02},daemon=True)
         self.thread.start()
         self.id="a"*32
@@ -62,3 +65,23 @@ class GatewayHTTPTests(unittest.TestCase):
         self.assertEqual(self.call(method="GET")[0],405)
         self.assertEqual(self.call(path="/other")[0],404)
         self.fetch.assert_not_called()
+
+    def test_audit_and_enforced_rate_limit(self):
+        self.assertEqual(self.call("help")[0],200)
+        self.assertEqual(self.call("status private-alias")[0],200)
+        self.assertEqual(self.call("teach secret-text")[0],200)
+        self.assertEqual(self.call("help")[0],429)
+        events=self.audit.snapshot()
+        self.assertEqual([e.outcome for e in events],["ok","denied","unavailable","rate_limited"])
+        self.assertEqual([e.action for e in events],["help","status","unknown","help"])
+        self.assertNotIn("private-alias",repr(events))
+        self.assertNotIn("secret-text",repr(events))
+        self.assertNotIn(self.secret,repr(events))
+        self.assertEqual(events[0].identity,("client","gateway","cli"))
+        self.fetch.assert_not_called()
+
+    def test_connection_deadline_releases_server(self):
+        with socket.create_connection(("127.0.0.1",self.server.server_port),timeout=4) as s:
+            s.sendall(b"POST /v1/command HTTP/1.1\r\n")
+            self.assertEqual(s.recv(1),b"")
+        self.assertEqual(self.call()[0],200)
