@@ -20,6 +20,10 @@ LABELS = MappingProxyType({
     "system": "SYSTEM", "processing": "PROCESSING", "cloud": "NEURAL CLOUD",
 })
 
+def provider_tone(tier):
+    return {"Neural Core":"neural","Neural Cloud":"cloud","Neural Lite":"operational",
+            "Operational Intelligence":"operational"}.get(tier)
+
 def lifecycle_tone(event):
     """Presentation only: map an explicit runtime event, not message content."""
     return {"online":"success","offline":"warning","interrupted":"critical",
