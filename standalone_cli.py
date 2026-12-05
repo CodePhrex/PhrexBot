@@ -5,6 +5,8 @@ import http.client
 import json
 import os
 import sys
+from time import monotonic
+from standalone_capabilities import COMMANDS
 from contextlib import nullcontext
 from standalone_session import local_session, project_inventory
 import standalone_neural_core as neural_core
@@ -68,6 +70,8 @@ def main(argv=None):
     mode.add_argument("--project-session",action="store_true",help="Explicitly authorize read-only GitHub project reports")
     mode.add_argument("--neural",action="store_true",help="Explicit local Neural Core session; no private memory or tools")
     parser.add_argument("--project",action="append",default=[],help="Approved project alias; repeat to select multiple")
+    parser.add_argument("--tokens",type=int,choices=range(32,513),metavar="32-512",default=None)
+    parser.add_argument("--keep-alive",choices=("0","2m","5m"),default=None)
     parser.add_argument("--json",action="store_true")
     parser.add_argument("--no-color",action="store_true")
     parser.add_argument("command",nargs="*")
@@ -102,6 +106,8 @@ def main(argv=None):
         except (ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):
             print("Credential input unavailable.",file=sys.stderr)
             return 2
+    if not args.neural and (args.tokens is not None or args.keep_alive is not None):
+        parser.error("Inference options require --neural")
     if args.neural:
         return run_neural_terminal(args)
     try:
@@ -150,27 +156,78 @@ def neural_command(command):
         return CommandResult("unavailable","PHREX | Neural Core unavailable","warning","Local inference failed or prompt invalid.")
     return CommandResult("ok","PHREX | Neural Core — "+neural_core.MODEL,"operational",answer)
 
+def natural_prompt(command):
+    """Natural language is inference only, never command execution."""
+    text=command.strip()
+    action,_,rest=text.partition(" ")
+    action=action.lower()
+    if action=="ask":
+        return rest.strip() or None
+    if not text or action in COMMANDS or action in ("model","exit","quit","clear","repair","exec","run","teach","remember","delete","shutdown") or text.startswith(("/","!","-")):
+        return None
+    return text
+
 def run_neural_terminal(args):
     color=sys.stdout.isatty() and not args.no_color and "NO_COLOR" not in os.environ
     def run(command):
-        result=neural_command(command)
-        print(render(result,color=color,json_output=args.json))
-        return 0 if result.status=="ok" else 1
+        prompt=natural_prompt(command)
+        if prompt is None:
+            result=neural_command(command)
+            print(render(result,color=color,json_output=args.json),flush=True)
+            return 0 if result.status=="ok" else 1
+        # Keep machine-readable stdout to one JSON object.
+        if args.json and args.tokens is None and args.keep_alive is None:
+            result=neural_command("ask "+prompt)
+            print(render(result,json_output=True),flush=True)
+            return 0 if result.status=="ok" else 1
+        started=monotonic()
+        pieces=[]
+        bar="\x1b[36m│\x1b[0m" if color else "│"
+        if not args.json:
+            print(bar+" PHREX | Neural Core — "+neural_core.MODEL,flush=True)
+            print(bar+" Processing — verifying model and awaiting response...",flush=True)
+            print(bar+" ",end="",flush=True)
+        iterator=neural_core.stream_generate(prompt,num_predict=args.tokens or 256,keep_alive=args.keep_alive or "2m")
+        try:
+            for fragment in iterator:
+                pieces.append(fragment)
+                if not args.json:
+                    print(safe_text(fragment).replace("\n","\n"+bar+" "),end="",flush=True)
+            if not "".join(pieces).strip():
+                raise neural_core.CoreUnavailable("Empty answer")
+        except KeyboardInterrupt:
+            if not args.json:
+                print("\n"+bar+" Request interrupted; provider cancellation not confirmed.",flush=True)
+            else:
+                print(render(CommandResult("unavailable","PHREX | Interrupted","warning","Request interrupted."),json_output=True))
+            return 130
+        except (neural_core.CoreUnavailable,ValueError):
+            if not args.json:
+                print("\n"+bar+" Inference incomplete — local provider unavailable or response limit reached.",flush=True)
+            else:
+                print(render(CommandResult("unavailable","PHREX | Neural Core unavailable","warning","Local inference incomplete."),json_output=True))
+            return 1
+        finally:
+            iterator.close()
+        if args.json:
+            print(render(CommandResult("ok","PHREX | Neural Core — "+neural_core.MODEL,"operational","".join(pieces)),json_output=True))
+        else:
+            print("\n"+bar+f" Complete · {monotonic()-started:.1f}s · {neural_core.MODEL}",flush=True)
+        return 0
     if args.command:
         return run(" ".join(args.command))
     print("PHREX | STANDALONE — NEURAL CORE")
-    print("Local model prompts only. No private memory, tools or cloud fallback.")
-    print("Type help for available commands; exit to leave.")
+    print("Ask naturally or use ask. No private memory, tools or cloud fallback.")
+    print("Type help for commands; Ctrl+C interrupts a request; exit to leave.")
     while True:
         try:
             command=input("PHREX > ")
-            if command.strip().lower() in ("exit","quit"):
-                return 0
-            run(command)
         except (EOFError,KeyboardInterrupt):
             print()
             return 0
-
+        if command.strip().lower() in ("exit","quit"):
+            return 0
+        run(command)
 
 if __name__=="__main__":
     raise SystemExit(main())

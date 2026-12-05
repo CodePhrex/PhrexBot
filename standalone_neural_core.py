@@ -75,3 +75,58 @@ def generate(prompt):
     if any((ord(c)<32 and c not in "\n\t") or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in answer):
         raise CoreUnavailable("Invalid local inference output")
     return answer
+
+
+def stream_generate(prompt, *, num_predict=256, keep_alive="2m"):
+    """Yield validated text fragments; completion requires a final done frame.
+    Read timeout is inactivity-based, not a guaranteed cancellation deadline.
+    Closing the iterator closes the HTTP response; daemon cancellation is not assured.
+    """
+    if type(prompt) is not str or not prompt.strip() or len(prompt)>2000 or any(ord(c)<32 or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in prompt):
+        raise ValueError("Invalid local prompt")
+    if type(num_predict) is not int or not 32<=num_predict<=512 or keep_alive not in ("0","2m","5m"):
+        raise ValueError("Invalid inference options")
+    started=monotonic()
+    total=0
+    chars=0
+    pending=bytearray()
+    done=False
+    try:
+        with requests.Session() as session:
+            session.trust_env=False
+            _verify(session)
+            with session.request("POST",BASE+"/api/generate",json={
+                "model":MODEL,"prompt":prompt,"stream":True,
+                "options":{"num_predict":num_predict,"num_ctx":2048},
+                "keep_alive":0 if keep_alive=="0" else keep_alive},
+                timeout=(2,120),allow_redirects=False,stream=True) as response:
+                if response.status_code!=200:
+                    raise CoreUnavailable("Local provider unavailable")
+                for chunk in response.iter_content(chunk_size=512):
+                    total+=len(chunk)
+                    if total>MAX_BYTES or monotonic()-started>300:
+                        raise CoreUnavailable("Local inference exceeded response budget")
+                    pending.extend(chunk)
+                    while b"\n" in pending:
+                        line,_,remainder=pending.partition(b"\n")
+                        pending=bytearray(remainder)
+                        if not line.strip():
+                            continue
+                        if done:
+                            raise CoreUnavailable("Unexpected frame after completion")
+                        frame=json.loads(line)
+                        if type(frame) is not dict or frame.get("model")!=MODEL or "error" in frame or type(frame.get("done")) is not bool:
+                            raise CoreUnavailable("Invalid local inference frame")
+                        text=frame.get("response")
+                        if type(text) is not str or any((ord(x)<32 and x not in "\n\t") or ord(x)==127 or 0xD800<=ord(x)<=0xDFFF for x in text):
+                            raise CoreUnavailable("Invalid local inference output")
+                        chars+=len(text)
+                        if chars>16000:
+                            raise CoreUnavailable("Local inference exceeded text budget")
+                        done=frame["done"]
+                        if text:
+                            yield text
+                if pending.strip() or not done or not chars:
+                    raise CoreUnavailable("Incomplete local inference stream")
+    except (requests.RequestException,ValueError,UnicodeError,RecursionError):
+        raise CoreUnavailable("Local inference stream failed") from None
