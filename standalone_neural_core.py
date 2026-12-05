@@ -77,7 +77,7 @@ def generate(prompt):
     return answer
 
 
-def stream_generate(prompt, *, num_predict=256, keep_alive="2m"):
+def stream_generate(prompt, *, num_predict=256, keep_alive="2m", conversation=None):
     """Yield validated text fragments; completion requires a final done frame.
     Read timeout is inactivity-based, not a guaranteed cancellation deadline.
     Closing the iterator closes the HTTP response; daemon cancellation is not assured.
@@ -86,6 +86,10 @@ def stream_generate(prompt, *, num_predict=256, keep_alive="2m"):
         raise ValueError("Invalid local prompt")
     if type(num_predict) is not int or not 32<=num_predict<=512 or keep_alive not in ("0","2m","5m"):
         raise ValueError("Invalid inference options")
+    if conversation is not None:
+        from standalone_conversation import Conversation
+        if type(conversation) is not Conversation:
+            raise ValueError("Invalid conversation")
     started=monotonic()
     total=0
     chars=0
@@ -95,10 +99,16 @@ def stream_generate(prompt, *, num_predict=256, keep_alive="2m"):
         with requests.Session() as session:
             session.trust_env=False
             _verify(session)
-            with session.request("POST",BASE+"/api/generate",json={
-                "model":MODEL,"prompt":prompt,"stream":True,
+            payload={"model":MODEL,"stream":True,
                 "options":{"num_predict":num_predict,"num_ctx":2048},
-                "keep_alive":0 if keep_alive=="0" else keep_alive},
+                "keep_alive":0 if keep_alive=="0" else keep_alive}
+            if conversation is None:
+                path="/api/generate"
+                payload["prompt"]=prompt
+            else:
+                path="/api/chat"
+                payload["messages"]=conversation.messages(prompt)
+            with session.request("POST",BASE+path,json=payload,
                 timeout=(2,120),allow_redirects=False,stream=True) as response:
                 if response.status_code!=200:
                     raise CoreUnavailable("Local provider unavailable")
@@ -117,7 +127,13 @@ def stream_generate(prompt, *, num_predict=256, keep_alive="2m"):
                         frame=json.loads(line)
                         if type(frame) is not dict or frame.get("model")!=MODEL or "error" in frame or type(frame.get("done")) is not bool:
                             raise CoreUnavailable("Invalid local inference frame")
-                        text=frame.get("response")
+                        if conversation is None:
+                            text=frame.get("response")
+                        else:
+                            message=frame.get("message")
+                            if type(message) is not dict or message.get("role")!="assistant" or message.get("tool_calls"):
+                                raise CoreUnavailable("Invalid local chat frame")
+                            text=message.get("content")
                         if type(text) is not str or any((ord(x)<32 and x not in "\n\t") or ord(x)==127 or 0xD800<=ord(x)<=0xDFFF for x in text):
                             raise CoreUnavailable("Invalid local inference output")
                         chars+=len(text)
