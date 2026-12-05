@@ -26,6 +26,9 @@ def memory_command(question, body, team, administrators):
         memory = NeuralMemory(path)
         scope = team + ":" + user
         if action == "learn":
+            if arg.lower().split()[:1] in [["candidates"], ["review"], ["approve"], ["reject"], ["sources"]]:
+                from research_commands import research_command
+                return research_command(memory, arg, body, team, administrators)
             from learning_objectives import LearningObjectives
             jobs = LearningObjectives(memory)
             if arg.lower() in ("", "status"):
