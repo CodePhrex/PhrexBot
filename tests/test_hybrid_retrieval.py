@@ -46,3 +46,19 @@ class HybridRetrievalTests(unittest.TestCase):
         result = HybridRetrieval(self.memory).search("a", "DNS")
         self.assertEqual(result["mode"], "lexical")
         self.assertEqual(len(result["results"]), 1)
+
+    def test_regenerated_vector_does_not_reuse_stale_rank(self):
+        from unittest.mock import patch
+        ident = self.memory.teach("a", "u", "automobile", "engine maintenance")
+        retrieval = HybridRetrieval(self.memory, FakeEmbedder())
+        retrieval.vectors.index("a", ident, retrieval.embedder)
+        original_search = retrieval.vectors.search
+
+        def racing_search(*args, **kwargs):
+            matches = original_search(*args, **kwargs)
+            self.memory.correct("a", "u", ident, "revised information")
+            retrieval.vectors.index("a", ident, retrieval.embedder)
+            return matches
+
+        with patch.object(retrieval.vectors, "search", side_effect=racing_search):
+            self.assertEqual(retrieval.search("a", "vehicle")["results"], [])
