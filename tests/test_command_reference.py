@@ -67,4 +67,6 @@ class CommandReferenceTests(unittest.TestCase):
                 self.assertLessEqual(len(b["text"]["text"]),2900)
         sink=create_autospec(Respond,instance=True)
         native_respond(sink,"neutral")(**p)
-        sink.assert_called_once_with(**p)
+        self.assertEqual(sink.call_count,1)
+        self.assertEqual(sink.call_args.args,())
+        self.assertEqual(sink.call_args.kwargs,p)
