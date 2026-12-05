@@ -62,3 +62,11 @@ class DiscoveryWorkerTests(unittest.TestCase):
     def test_invalid_bounds(self):
         with self.assertRaises(ValueError):
             cycle(self.path,self.api,self.policy,limit=11)
+
+    def test_budget_exhausted_before_cycle(self):
+        self.api.exhausted.return_value=True
+        result=cycle(self.path,self.api,self.policy,after=0)
+        self.assertTrue(result["budget_exhausted"])
+        self.assertEqual(result["scanned"],0)
+        self.assertEqual(result["next_cursor"],0)
+        self.api.run.assert_not_called()
