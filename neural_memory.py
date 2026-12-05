@@ -63,3 +63,21 @@ class NeuralMemory:
         scope = self._validate(scope, 256)
         with self._db() as db:
             return db.execute("SELECT COUNT(*) FROM knowledge WHERE scope = ?", (scope,)).fetchone()[0]
+
+    def correct(self, scope, actor, ident, content):
+        scope = self._validate(scope, 256)
+        actor = self._validate(actor, 256)
+        ident = self._validate(ident, 32)
+        content = self._validate(content, 16000)
+        with self._db() as db:
+            return db.execute(
+                "UPDATE knowledge SET content=?, actor=?, source=?, created_at=? WHERE scope=? AND id=?",
+                (content, actor, "manual correction", datetime.now(timezone.utc).isoformat(), scope, ident)
+            ).rowcount == 1
+
+    def forget(self, scope, ident):
+        scope = self._validate(scope, 256)
+        ident = self._validate(ident, 32)
+        with self._db() as db:
+            db.execute("PRAGMA secure_delete=ON")
+            return db.execute("DELETE FROM knowledge WHERE scope=? AND id=?", (scope, ident)).rowcount == 1
