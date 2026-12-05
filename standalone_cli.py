@@ -76,8 +76,11 @@ def main(argv=None):
     parser.add_argument("--keep-alive",choices=("0","2m","5m"),default=None)
     parser.add_argument("--json",action="store_true")
     parser.add_argument("--no-color",action="store_true")
+    parser.add_argument("--live",action="store_true",help="Interactive Windows conversation workspace")
     parser.add_argument("command",nargs="*")
     args=parser.parse_args(argv)
+    if args.live and (not args.neural or args.command or args.json):
+        parser.error("--live requires interactive --neural without a command or JSON")
     if args.port is not None and not 1<=args.port<=65535:
         parser.error("Invalid gateway port")
     if args.json and not args.command:
@@ -111,6 +114,9 @@ def main(argv=None):
     if not args.neural and (args.tokens is not None or args.keep_alive is not None):
         parser.error("Inference options require --neural")
     if args.neural:
+        if args.live:
+            from standalone_live import run_live
+            return run_live(args,neural_core,natural_prompt,neural_command)
         return run_neural_terminal(args)
     try:
         with local_session(projects=args.project,github_token=github_token) if (args.session or args.project_session) else nullcontext(None) as session:
