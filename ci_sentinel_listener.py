@@ -2,6 +2,7 @@
 import json
 import os
 import sqlite3
+from time import monotonic
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from ci_sentinel import IncidentStore, Rejected, MAX_BODY
 
@@ -27,8 +28,36 @@ def make_handler(store, secret):
             self.close_connection=True
             self.wfile.write(data)
 
+        def discard_rejected_body(self):
+            """Bounded drain for well-framed early rejections before socket close."""
+            if self.headers.get_all("Transfer-Encoding"):
+                return
+            lengths = self.headers.get_all("Content-Length", [])
+            if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit() or len(lengths[0]) > 10:
+                return
+            remaining = int(lengths[0])
+            if remaining > min(MAX_BODY, 65536):
+                return
+            deadline = monotonic() + 0.25
+            original_timeout = self.connection.gettimeout()
+            try:
+                while remaining:
+                    budget = deadline - monotonic()
+                    if budget <= 0:
+                        break
+                    self.connection.settimeout(budget)
+                    chunk = self.rfile.read1(min(remaining, 8192))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except OSError:
+                pass
+            finally:
+                self.connection.settimeout(original_timeout)
+
         def do_POST(self):
             if self.path!="/github/webhook":
+                self.discard_rejected_body()
                 return self.reply(404,"not_found")
             if self.headers.get_all("Transfer-Encoding"):
                 return self.reply(400,"unsupported_transfer_encoding")
@@ -39,6 +68,7 @@ def make_handler(store, secret):
             if length>MAX_BODY:
                 return self.reply(413,"too_large")
             if len(self.headers.get_all("X-Hub-Signature-256",[]))!=1 or len(self.headers.get_all("X-GitHub-Event",[]))!=1:
+                self.discard_rejected_body()
                 return self.reply(400,"invalid_headers")
             try:
                 body=self.rfile.read(length)
