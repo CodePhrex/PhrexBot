@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from neural_memory import NeuralMemory
 
-ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct"}
+ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox"}
 
 
 def memory_command(question, body, team, administrators):
@@ -23,6 +23,35 @@ def memory_command(question, body, team, administrators):
     try:
         memory = NeuralMemory(path)
         scope = team + ":" + user
+        if action in {"ingest", "documents", "inbox"}:
+            from document_ingestion import DocumentIngestion
+            # Each administrator receives a distinct OS-provisioned inbox.
+            root = os.getenv("PHREX_MEMORY_INBOX", "")
+            if not root or not Path(root).is_absolute() or os.getenv("PHREX_DOCUMENT_INGESTION_ENABLED") != "1":
+                return "Document ingestion disabled."
+            if not re.fullmatch(r"[A-Z0-9]{1,64}", team) or not re.fullmatch(r"[A-Z0-9]{1,64}", user):
+                return "Invalid identity."
+            inbox = Path(root) / team / user
+            for directory in (Path(root), Path(root) / team, inbox):
+                info = directory.lstat()
+                import stat
+                if not stat.S_ISDIR(info.st_mode) or directory.is_symlink() or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+                    return "Document inbox unavailable."
+            documents = DocumentIngestion(memory, inbox)
+            if action == "inbox" or (action == "ingest" and arg.lower() == "status"):
+                return "Document inbox configured. Import UTF-8 text using /phrex ingest filename."
+            if action == "ingest":
+                if not arg:
+                    return "Usage: /phrex ingest filename"
+                result = documents.ingest(scope, user, arg)
+                return "Document " + result["status"] + ". ID " + result["document_id"] + "; new chunks: " + str(result["chunks"])
+            if arg.lower() in {"", "history"}:
+                rows = documents.inventory(scope, limit=10)
+                return ("Neural Memory documents:\n" + "\n".join(row["document_id"] + " | " + row["filename"][:100] for row in rows)) if rows else "No imported documents."
+            match = re.fullmatch(r"remove ([a-f0-9]{32}) confirm", arg)
+            if match:
+                return "Document knowledge removed; source file retained." if documents.remove(scope, match[1]) else "Document unavailable."
+            return "Usage: /phrex documents [history or remove ID confirm]"
         if action in {"teach", "remember"}:
             subject, sep, content = arg.partition("|")
             if not sep:
