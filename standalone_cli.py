@@ -9,7 +9,7 @@ from time import monotonic
 from standalone_capabilities import COMMANDS
 from standalone_conversation import Conversation
 from standalone_telemetry import Heartbeat, InferenceStats, banner
-from standalone_chroma import role_line, role_prefix, user_prompt, ProcessingDisplay
+from standalone_chroma import role_line, role_prefix, user_prompt, ProcessingDisplay, turn_header, ResponseStream, result_role
 from contextlib import nullcontext
 from standalone_session import local_session, project_inventory
 import standalone_neural_core as neural_core
@@ -50,8 +50,6 @@ def connected(command,port,secret):
     finally:
         conn.close()
 
-COLORS={"neutral":"36","operational":"34","warning":"33","critical":"31"}
-
 def safe_text(value):
     # Neutralize terminal control sequences, including C1 and bidi controls.
     return "".join(c if c in "\n\t" or (c.isprintable() and not 0x7f<=ord(c)<=0x9f) else "?" for c in value)
@@ -59,11 +57,12 @@ def safe_text(value):
 def render(result,*,color=False,json_output=False):
     if json_output:
         return json.dumps(asdict(result),ensure_ascii=True)
-    lines=[safe_text(result.title),*safe_text(result.text).splitlines()]
-    bar="│"
-    if color:
-        bar="\x1b["+COLORS.get(result.tone,"36")+"m│\x1b[0m"
-    return "\n".join(bar+" "+line for line in lines)
+    role=result_role(result.status,result.tone)
+    title=safe_text(result.title).replace("\n"," ").replace("\t"," ")
+    bar=role_prefix(role,color)
+    return "\n".join([turn_header(role,title,color),
+        *(bar+" "+line for line in safe_text(result.text).splitlines())])
+
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description="PHREX standalone intelligence prototype")
@@ -107,7 +106,7 @@ def main(argv=None):
             if secret is not None:
                 credential_digest(secret)
         except (ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):
-            print("Credential input unavailable.",file=sys.stderr)
+            print(role_line("WARNING","Credential input unavailable."),file=sys.stderr)
             return 2
     if not args.neural and (args.tokens is not None or args.keep_alive is not None):
         parser.error("Inference options require --neural")
@@ -117,7 +116,7 @@ def main(argv=None):
         with local_session(projects=args.project,github_token=github_token) if (args.session or args.project_session) else nullcontext(None) as session:
             return run_terminal(args,session.port if session else args.port,session.secret if session else secret)
     except (OSError,ValueError):
-        print("Local session gateway unavailable or invalid configuration.",file=sys.stderr)
+        print(role_line("ERROR","Local session gateway unavailable or invalid configuration."),file=sys.stderr)
         return 2
 
 def run_terminal(args,port,credential):
@@ -195,7 +194,7 @@ def run_neural_terminal(args):
         first=None
         heartbeat=None
         progress=ProcessingDisplay(lambda text: print(text,end="",flush=True),color)
-        bar=role_prefix("PHREX",color)
+        response=ResponseStream(lambda text: print(text,end="",flush=True),color)
         if not args.json:
             progress.update("Verifying model and awaiting response...")
             if sys.stdout.isatty():
@@ -216,17 +215,19 @@ def run_neural_terminal(args):
                     progress.close()
                     if not args.json:
                         print(role_line("TELEMETRY",f"First response: {first:.1f}s",color),flush=True)
-                        print(role_line("PHREX","Neural Core - "+neural_core.MODEL,color),flush=True)
-                        print(bar+" ",end="",flush=True)
+                        print(turn_header("PHREX","Neural Core - "+neural_core.MODEL,color),flush=True)
+
                 pieces.append(fragment)
                 if not args.json:
-                    print(safe_text(fragment).replace("\n","\n"+bar+" "),end="",flush=True)
+                    response.feed(safe_text(fragment))
+            response.close()
             if not "".join(pieces).strip():
                 raise neural_core.CoreUnavailable("Empty answer")
         except KeyboardInterrupt:
             if heartbeat is not None:
                 heartbeat.close()
             progress.close()
+            response.close()
             if not args.json:
                 print("\n"+role_line("WARNING","Request interrupted; provider cancellation not confirmed.",color),flush=True)
             else:
@@ -236,6 +237,7 @@ def run_neural_terminal(args):
             if heartbeat is not None:
                 heartbeat.close()
             progress.close()
+            response.close()
             if not args.json:
                 print("\n"+role_line("ERROR","Inference incomplete - local provider unavailable or response limit reached.",color),flush=True)
             else:
@@ -252,7 +254,7 @@ def run_neural_terminal(args):
             print(render(CommandResult("ok","PHREX | Neural Core — "+neural_core.MODEL,"operational","".join(pieces)),json_output=True))
         else:
             details=stats.summary()
-            print("\n"+role_line("SUCCESS",f"Complete: {monotonic()-started:.1f}s",color),flush=True)
+            print("\n"+turn_header("SUCCESS",f"Complete: {monotonic()-started:.1f}s | {neural_core.MODEL}",color),flush=True)
             if details:
                 print(role_line("TELEMETRY",details,color),flush=True)
         return 0
