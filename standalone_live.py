@@ -16,6 +16,7 @@ from standalone_telemetry import InferenceStats
 from standalone_catalog import help_text, completions, PROJECT
 from standalone_capabilities import resolve
 from standalone_service_status import service_status
+from standalone_session_status import ready_label, project_state, session_status
 
 def literal(text):
     return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
@@ -132,8 +133,15 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             print("Saved history unavailable; no transcript opened.",file=sys.stderr)
             return 2
     kernel=ctypes.windll.kernel32
-    handle=kernel.GetStdHandle(-11)
-    original=ctypes.c_ulong()
+    from ctypes import wintypes
+    kernel.GetStdHandle.argtypes=[wintypes.DWORD]
+    kernel.GetStdHandle.restype=wintypes.HANDLE
+    kernel.GetConsoleMode.argtypes=[wintypes.HANDLE,ctypes.POINTER(wintypes.DWORD)]
+    kernel.GetConsoleMode.restype=wintypes.BOOL
+    kernel.SetConsoleMode.argtypes=[wintypes.HANDLE,wintypes.DWORD]
+    kernel.SetConsoleMode.restype=wintypes.BOOL
+    handle=kernel.GetStdHandle(-11 & 0xffffffff)
+    original=wintypes.DWORD()
     if not kernel.GetConsoleMode(handle,ctypes.byref(original)) or not kernel.SetConsoleMode(handle,original.value|4):
         print("Live view requires VT-enabled console output.",file=sys.stderr)
         return 2
@@ -141,6 +149,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     h.add("SYSTEM",("Local inference + authorized read-only project reports. Reports are not saved or sent to the model. " if project_dispatch else "Local inference only; no cloud fallback or tools. ")+("Saved history enabled (plaintext on disk). Use /sessions or /new." if store else "No saved transcript."))
     report_view=History()
     showing_report=False
+    gateway_state="unverified" if project_dispatch else "disabled"
     def persist():
         nonlocal revision
         if store is not None and key is not None:
@@ -214,7 +223,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                    paint("SYSTEM","Session history | "+("Unsaved project report" if showing_report else ("Browsing" if h.scroll else "Live"))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
             lines.extend(paint(role,text) for role,text in rows)
             lines.extend([""]*max(0,height-7-len(rows)))
-            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else ("READY | Project report (unsaved)" if showing_report else "READY | Local session")
+            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else ("READY | Project report (unsaved)" if showing_report else ready_label(project_dispatch is not None,gateway_state))
             lines.extend([paint("PROCESSING" if busy else "SUCCESS",status),
                           paint("YOU","YOU > "+current[-max(1,width-6):]),
                           "Up/Down recall | PgUp/PgDn history | Esc exit"[:width],
@@ -241,8 +250,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 elif kind=="error":
                     h.add("ERROR",value)
                 elif kind=="project_result":
+                    gateway_state=project_state(value.status)
                     report_view.add("PHREX" if value.status=="ok" else "WARNING",value.title+"\n"+value.text)
                 elif kind=="project_error":
+                    gateway_state="unverified"
                     report_view.add("WARNING",value)
                 elif kind=="project_finished":
                     busy=False
@@ -255,14 +266,14 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 continue
             ch=msvcrt.getwch()
             if ch in ("\x00","\xe0"):
-                key=msvcrt.getwch()
+                scan=msvcrt.getwch()
                 visible=report_view if showing_report else h
-                if key=="I": visible.scroll+=10
-                elif key=="Q": visible.scroll=max(0,visible.scroll-10)
-                elif key=="H" and h.requests:
+                if scan=="I": visible.scroll+=10
+                elif scan=="Q": visible.scroll=max(0,visible.scroll-10)
+                elif scan=="H" and h.requests:
                     if recalled is None: draft=current; recalled=len(h.requests)
                     recalled=max(0,recalled-1); current=h.requests[recalled]
-                elif key=="P" and recalled is not None:
+                elif scan=="P" and recalled is not None:
                     recalled+=1
                     if recalled>=len(h.requests): recalled=None; current=draft
                     else: current=h.requests[recalled]
@@ -293,7 +304,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 if session_command(command): continue
                 if command.lower() in ("clear","/clear"):
                     h.clear(); h.add("SYSTEM","Session history and model context cleared."); persist(); continue
-                if command.lower().split()[0] in ("help","/help","/history","capabilities"):
+                if command.lower() in ("capabilities","/status"):
+                    result=service_status()
+                    h.add("SYSTEM",session_status(project_dispatch is not None,gateway_state,store is not None,result.text)); continue
+                if command.lower().split()[0] in ("help","/help","/history"):
                     h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)); continue
                 if command.lower()=="health":
                     result=service_status()
