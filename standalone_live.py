@@ -16,7 +16,7 @@ from standalone_telemetry import InferenceStats
 from standalone_catalog import help_text, completions, PROJECT
 from standalone_capabilities import resolve
 from standalone_service_status import service_status
-from standalone_session_status import ready_label, project_state, session_status
+from standalone_session_status import ready_label, project_state, session_status, verification_worker
 
 def literal(text):
     return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
@@ -149,7 +149,8 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     h.add("SYSTEM",("Local inference + authorized read-only project reports. Reports are not saved or sent to the model. " if project_dispatch else "Local inference only; no cloud fallback or tools. ")+("Saved history enabled (plaintext on disk). Use /sessions or /new." if store else "No saved transcript."))
     report_view=History()
     showing_report=False
-    gateway_state="unverified" if project_dispatch else "disabled"
+    gateway_state="checking" if project_dispatch else "disabled"
+    startup_result="Project routing not enabled."
     def persist():
         nonlocal revision
         if store is not None and key is not None:
@@ -207,6 +208,14 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     started=0.
     color=not args.no_color and "NO_COLOR" not in os.environ
     last_frame=None
+    def start_verification():
+        nonlocal active,busy,started,gateway_state
+        if project_dispatch is None:
+            h.add("SYSTEM","Project routing is disabled."); return
+        gateway_state="checking"
+        busy=True; started=monotonic()
+        active=Thread(target=verification_worker,args=(project_dispatch,events),daemon=True)
+        active.start()
     def draw():
         nonlocal last_frame
         width,height=shutil.get_terminal_size((100,30))
@@ -235,6 +244,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             last_frame=frame
     try:
         sys.stdout.write("\x1b[?1049h\x1b[?25l")
+        if project_dispatch is not None: start_verification()
         while True:
             while True:
                 try: kind,value=events.get_nowait()
@@ -249,6 +259,11 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     h.add("SUCCESS",f"Complete: {elapsed:.1f}s"+(" | "+details if details else ""))
                 elif kind=="error":
                     h.add("ERROR",value)
+                elif kind=="verification_result":
+                    gateway_state=project_state(value.status)
+                    startup_result="Project readiness: "+gateway_state+"\n"+value.text
+                    h.add("SUCCESS" if value.status=="ok" else "WARNING", "PHREX | Project verification: "+gateway_state)
+                    busy=False
                 elif kind=="project_result":
                     gateway_state=project_state(value.status)
                     report_view.add("PHREX" if value.status=="ok" else "WARNING",value.title+"\n"+value.text)
@@ -304,6 +319,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 if session_command(command): continue
                 if command.lower() in ("clear","/clear"):
                     h.clear(); h.add("SYSTEM","Session history and model context cleared."); persist(); continue
+                if command.lower()=="/verify":
+                    start_verification(); continue
+                if command.lower()=="/startup":
+                    h.add("SYSTEM",startup_result); continue
                 if command.lower()=="/credentials":
                     h.add("SYSTEM","Credential source: "+getattr(args,"credential_source","not applicable")+"\nUse --remember-token to save, --prompt-token to bypass, or --forget-token alone to remove. Restart to reauthenticate."); continue
                 if command.lower() in ("capabilities","/status"):

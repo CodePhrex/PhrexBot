@@ -1,4 +1,14 @@
-"""Session presentation only; never equate configuration with live readiness."""
+"""Session presentation and read-only project verification."""
+from standalone_commands import CommandResult
+
+def verification_worker(dispatch,events):
+    try:
+        result=dispatch("status")
+        if type(result) is not CommandResult: raise ValueError("Invalid report")
+    except Exception:
+        result=CommandResult("unavailable","Project verification","warning","Project gateway verification unavailable.")
+    # Do not send repository reports to the model or saved conversation.
+    events.put(("verification_result",CommandResult(result.status,"Project verification",result.tone,"Selected repository pull-request read: "+result.status)))
 
 def project_state(status):
     if status=="ok": return "last report succeeded"
