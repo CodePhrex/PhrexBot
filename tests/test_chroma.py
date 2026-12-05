@@ -28,7 +28,7 @@ class ChromaTests(unittest.TestCase):
         payload = target.call_args.kwargs
         self.assertEqual(payload["attachments"][0]["color"],COLORS["critical"])
         self.assertEqual(payload["response_type"],"ephemeral")
-        self.assertFalse(payload["mrkdwn"])
+        self.assertNotIn("mrkdwn", payload)
 
     def test_attributed_neural_answer(self):
         payload = circuit_final_payload(AttributedAnswer("Plain answer","Neural Core"),"abcdef123456",1)
