@@ -38,6 +38,9 @@ class StreamingTests(unittest.TestCase):
     def test_stream_cli(self):
         with patch("standalone_cli.neural_core.stream_generate",return_value=(x for x in ["One ","two"])) as stream,patch("sys.stdout",new_callable=StringIO) as out:
             self.assertEqual(main(["--neural","--tokens","64","Explain","DNS"]),0)
-            stream.assert_called_once_with("Explain DNS",num_predict=64,keep_alive="2m")
+            self.assertEqual(stream.call_args.args,("Explain DNS",))
+            self.assertEqual(stream.call_args.kwargs["num_predict"],64)
+            self.assertEqual(stream.call_args.kwargs["keep_alive"],"2m")
+            self.assertIn("First response",out.getvalue())
             self.assertIn("One two",out.getvalue())
             self.assertIn("Complete",out.getvalue())

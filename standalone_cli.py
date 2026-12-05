@@ -8,6 +8,7 @@ import sys
 from time import monotonic
 from standalone_capabilities import COMMANDS
 from standalone_conversation import Conversation
+from standalone_telemetry import Heartbeat, InferenceStats, banner
 from contextlib import nullcontext
 from standalone_session import local_session, project_inventory
 import standalone_neural_core as neural_core
@@ -189,46 +190,67 @@ def run_neural_terminal(args):
             return 0 if result.status=="ok" else 1
         started=monotonic()
         pieces=[]
+        stats=InferenceStats()
+        first=None
+        heartbeat=None
         bar="\x1b[36m│\x1b[0m" if color else "│"
         if not args.json:
             print(bar+" PHREX | Neural Core — "+neural_core.MODEL,flush=True)
             print(bar+" Processing — verifying model and awaiting response...",flush=True)
-            print(bar+" ",end="",flush=True)
+            if sys.stdout.isatty():
+                heartbeat=Heartbeat(lambda message: print(bar+" "+message,flush=True))
+                heartbeat.start()
         options={"num_predict":args.tokens or 256,"keep_alive":args.keep_alive or "2m"}
         if conversation is not None:
             options["conversation"]=conversation
+        if not args.json:
+            options["stats"]=stats
         iterator=neural_core.stream_generate(prompt,**options)
         try:
             for fragment in iterator:
+                if first is None:
+                    first=monotonic()-started
+                    if heartbeat is not None:
+                        heartbeat.close()
+                    if not args.json:
+                        print(bar+f" First response · {first:.1f}s",flush=True)
+                        print(bar+" ",end="",flush=True)
                 pieces.append(fragment)
                 if not args.json:
                     print(safe_text(fragment).replace("\n","\n"+bar+" "),end="",flush=True)
             if not "".join(pieces).strip():
                 raise neural_core.CoreUnavailable("Empty answer")
         except KeyboardInterrupt:
+            if heartbeat is not None:
+                heartbeat.close()
             if not args.json:
                 print("\n"+bar+" Request interrupted; provider cancellation not confirmed.",flush=True)
             else:
                 print(render(CommandResult("unavailable","PHREX | Interrupted","warning","Request interrupted."),json_output=True))
             return 130
         except (neural_core.CoreUnavailable,ValueError):
+            if heartbeat is not None:
+                heartbeat.close()
             if not args.json:
                 print("\n"+bar+" Inference incomplete — local provider unavailable or response limit reached.",flush=True)
             else:
                 print(render(CommandResult("unavailable","PHREX | Neural Core unavailable","warning","Local inference incomplete."),json_output=True))
             return 1
         finally:
+            if heartbeat is not None:
+                heartbeat.close()
             iterator.close()
         if conversation is not None:
             conversation.remember(prompt,"".join(pieces))
         if args.json:
             print(render(CommandResult("ok","PHREX | Neural Core — "+neural_core.MODEL,"operational","".join(pieces)),json_output=True))
         else:
-            print("\n"+bar+f" Complete · {monotonic()-started:.1f}s · {neural_core.MODEL}",flush=True)
+            details=stats.summary()
+            print("\n"+bar+f" Complete · {monotonic()-started:.1f}s · {neural_core.MODEL}"+(" · "+details if details else ""),flush=True)
         return 0
     if args.command:
         return run(" ".join(args.command))
-    print("PHREX | STANDALONE — NEURAL CORE")
+    print(banner(neural_core.MODEL,args.tokens or 256,args.keep_alive or "2m"))
     print("Ask naturally or use ask. Temporary session context only; no private memory, tools or cloud fallback.")
     print("Type help for commands; clear resets context; Ctrl+C interrupts a request; exit to leave.")
     while True:
