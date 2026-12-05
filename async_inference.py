@@ -10,7 +10,7 @@ from execution_registry import ExecutionRegistry
 registry = ExecutionRegistry()
 from retry_policy import RetryPolicy
 retry_policy = RetryPolicy()
-from private_presentation import circuit_final_payload as final_payload
+from private_presentation import circuit_final_payload as final_payload, processing_payload
 from execution_deadline import check_deadline, ExecutionCancelled
 from execution_telemetry import record_execution
 from queue_analytics import admissions
@@ -57,10 +57,7 @@ def submit_inference(router, question, body, respond, audit, root_id=None, comma
                     return
                 remaining -= 1
                 try:
-                    from visual_presentation import header, context, plain_sections
-                    respond(text=f'Processing | {stage} | Ref {request_id[-4:]}',
-                            blocks=[header("PHREX · Processing"), *plain_sections(stage),
-                                    context(f"Ref {request_id[-4:]}")], response_type='ephemeral')
+                    respond(**processing_payload(stage, request_id))
                 except Exception:
                     audit.warning('natural progress delivery unavailable')
         outcome = 'failed'
