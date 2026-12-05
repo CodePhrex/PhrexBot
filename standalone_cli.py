@@ -7,6 +7,7 @@ import os
 import sys
 from time import monotonic
 from standalone_capabilities import COMMANDS
+from standalone_conversation import Conversation
 from contextlib import nullcontext
 from standalone_session import local_session, project_inventory
 import standalone_neural_core as neural_core
@@ -143,7 +144,7 @@ def neural_command(command):
     action=action.lower()
     if action in ("","help","capabilities") and not prompt:
         return CommandResult("ok","PHREX | Neural Core","neutral",
-            "Available commands: help, capabilities, model, ask <prompt>\nMode: local Neural Core; no memory, tools or cloud fallback.\nProvider readiness: untested.")
+            "Available commands: help, capabilities, model, clear, ask <prompt>\nMode: local Neural Core; session-only context in interactive mode; no private memory, tools or cloud fallback.\nProvider readiness: untested.")
     if action=="model" and not prompt:
         ready=neural_core.model_available()
         return CommandResult("ok" if ready else "unavailable","PHREX | Model inventory",
@@ -168,8 +169,14 @@ def natural_prompt(command):
     return text
 
 def run_neural_terminal(args):
+    conversation=Conversation() if not args.command else None
     color=sys.stdout.isatty() and not args.no_color and "NO_COLOR" not in os.environ
     def run(command):
+        if command.strip().lower()=="clear":
+            if conversation is not None:
+                conversation.clear()
+            print(render(CommandResult("ok","PHREX | Session context","neutral","Conversation context cleared."),color=color,json_output=args.json),flush=True)
+            return 0
         prompt=natural_prompt(command)
         if prompt is None:
             result=neural_command(command)
@@ -187,7 +194,10 @@ def run_neural_terminal(args):
             print(bar+" PHREX | Neural Core — "+neural_core.MODEL,flush=True)
             print(bar+" Processing — verifying model and awaiting response...",flush=True)
             print(bar+" ",end="",flush=True)
-        iterator=neural_core.stream_generate(prompt,num_predict=args.tokens or 256,keep_alive=args.keep_alive or "2m")
+        options={"num_predict":args.tokens or 256,"keep_alive":args.keep_alive or "2m"}
+        if conversation is not None:
+            options["conversation"]=conversation
+        iterator=neural_core.stream_generate(prompt,**options)
         try:
             for fragment in iterator:
                 pieces.append(fragment)
@@ -209,6 +219,8 @@ def run_neural_terminal(args):
             return 1
         finally:
             iterator.close()
+        if conversation is not None:
+            conversation.remember(prompt,"".join(pieces))
         if args.json:
             print(render(CommandResult("ok","PHREX | Neural Core — "+neural_core.MODEL,"operational","".join(pieces)),json_output=True))
         else:
@@ -217,8 +229,8 @@ def run_neural_terminal(args):
     if args.command:
         return run(" ".join(args.command))
     print("PHREX | STANDALONE — NEURAL CORE")
-    print("Ask naturally or use ask. No private memory, tools or cloud fallback.")
-    print("Type help for commands; Ctrl+C interrupts a request; exit to leave.")
+    print("Ask naturally or use ask. Temporary session context only; no private memory, tools or cloud fallback.")
+    print("Type help for commands; clear resets context; Ctrl+C interrupts a request; exit to leave.")
     while True:
         try:
             command=input("PHREX > ")
