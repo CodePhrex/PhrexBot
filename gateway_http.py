@@ -8,18 +8,41 @@ from gateway_auth import CredentialRegistry
 from gateway_protocol import decode_request, encode_response, MAX_REQUEST_BYTES
 from standalone_dispatch import Dispatcher
 import re
+import socket
+from threading import Timer
+from time import monotonic
+from gateway_audit import GatewayAudit, RequestBudget
 
-def create_server(registry, dispatcher, *, port=0):
+def create_server(registry, dispatcher, *, port=0, audit=None, budget=None, request_timeout=5):
     if type(registry) is not CredentialRegistry or type(dispatcher) is not Dispatcher:
         raise ValueError("Explicit gateway dependencies required")
     if type(port) is not int or not 0<=port<=65535:
         raise ValueError("Invalid port")
 
+    audit=GatewayAudit() if audit is None else audit
+    budget=RequestBudget() if budget is None else budget
+    if type(audit) is not GatewayAudit or type(budget) is not RequestBudget:
+        raise ValueError("Invalid gateway controls")
+    if type(request_timeout) not in (int,float) or not 0.1<=request_timeout<=30:
+        raise ValueError("Invalid request deadline")
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version="HTTP/1.0"
         def setup(self):
             super().setup()
-            self.connection.settimeout(3)
+            self.connection.settimeout(min(3,request_timeout))
+            self.deadline=monotonic()+request_timeout
+            self.timer=Timer(request_timeout,self.expire)
+            self.timer.daemon=True
+            self.timer.start()
+        def expire(self):
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        def finish(self):
+            self.timer.cancel()
+            super().finish()
         def log_message(self,*args):
             pass
         def reply(self,status,body):
@@ -72,11 +95,26 @@ def create_server(registry, dispatcher, *, port=0):
             # Revalidate after reading the body, including expiration/revocation.
             if registry.authenticate(auth[0])!=principal:
                 return self.reject(401)
+            if monotonic()>=self.deadline:
+                return self.reject(408)
+            if not budget.admit():
+                audit.record(request.request_id,principal,request.command,"rate_limited",0)
+                return self.reject(429)
+            started=monotonic()
+            outcome="error"
             try:
                 result=dispatcher.execute(principal,request.command)
                 body=encode_response(request.request_id,result)
+                outcome=result.status
             except Exception:
+                body=None
+            finally:
+                elapsed=min(86400000,int((monotonic()-started)*1000))
+                audit.record(request.request_id,principal,request.command,outcome,elapsed)
+            if body is None:
                 return self.reject(500)
+            if monotonic()>=self.deadline:
+                return
             self.reply(200,body)
         def do_GET(self):
             self.reject(405)
@@ -95,4 +133,6 @@ def create_server(registry, dispatcher, *, port=0):
             # Never print request material or an exception with secrets.
             pass
 
-    return LocalServer(("127.0.0.1",port),Handler)
+    server=LocalServer(("127.0.0.1",port),Handler)
+    server.gateway_audit=audit
+    return server
