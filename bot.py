@@ -246,7 +246,11 @@ def main(shutdown_requested=None):
             submit_inference(router, question, body, respond, audit, command_trace=trace)
             return
         result = report(question, repos, token)
-        respond(text=result, blocks=blocks(result, body.get('text', '')), response_type="ephemeral")
+        if question.strip().lower().split()[:1] == ["status"]:
+            from renderer import status_payload
+            respond(**status_payload(result,question))
+        else:
+            respond(text=result, blocks=blocks(result, body.get('text', '')), response_type="ephemeral")
     model = os.getenv("PHREX_OLLAMA_MODEL", "").strip()
     administrators = {u.strip() for u in os.getenv("PHREX_ADMIN_USERS", "").split(",") if u.strip() and u.strip() != "*"}
     router = NaturalRouter(model, team, administrators, repos, token, report) if model and administrators else None
