@@ -1,7 +1,7 @@
 """Windows interactive conversation view; session-only, local inference."""
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from time import monotonic, sleep
 from threading import Thread, Event
 from queue import Queue, Empty
@@ -41,6 +41,21 @@ class History:
         self.requests.clear()
         self.context.clear()
         self.scroll=0
+
+    def snapshot(self):
+        return [{"role":m.role,"text":m.text,"wall":m.wall.isoformat()} for m in self.messages]
+
+    def restore(self, rows):
+        from standalone_history_store import validated
+        validated(rows)
+        self.clear()
+        for row in rows:
+            stamp=datetime.fromisoformat(row["wall"])
+            age=max(0,(datetime.now(timezone.utc)-stamp).total_seconds())
+            self.messages.append(Message(row["role"],literal(row["text"]),stamp,monotonic()-age))
+            if row["role"]=="YOU":
+                self.requests.append(literal(row["text"])[:2000])
+        # Explicitly do not replay saved messages into model context.
 
     def rows(self, width, now):
         rows=[]
@@ -84,11 +99,21 @@ def inference_worker(prompt, context, args, core, events, stop):
         events.put(("finished",None))
 
 def run_live(args, core, natural_prompt, neural_command):
-    import msvcrt
-    import ctypes
     if os.name!="nt" or not sys.stdin.isatty() or not sys.stdout.isatty():
         print("Live view requires an interactive Windows console.",file=sys.stderr)
         return 2
+    import msvcrt
+    import ctypes
+    store=None
+    key=None
+    revision=0
+    if args.save_history:
+        from standalone_history_store import ConversationStore, default_path
+        try:
+            store=ConversationStore(default_path())
+        except (OSError,ValueError, __import__("sqlite3").Error):
+            print("Saved history unavailable; no transcript opened.",file=sys.stderr)
+            return 2
     kernel=ctypes.windll.kernel32
     handle=kernel.GetStdHandle(-11)
     original=ctypes.c_ulong()
@@ -96,7 +121,52 @@ def run_live(args, core, natural_prompt, neural_command):
         print("Live view requires VT-enabled console output.",file=sys.stderr)
         return 2
     h=History()
-    h.add("SYSTEM","Local session only. No saved transcript, cloud fallback or tools.")
+    h.add("SYSTEM","Local inference only; no cloud fallback or tools. "+("Saved history enabled (plaintext on disk). Use /sessions or /new." if store else "No saved transcript."))
+    def persist():
+        nonlocal revision
+        if store is not None and key is not None:
+            try:
+                revision=store.save(key,h.snapshot(),revision)
+            except (OSError,ValueError,__import__("sqlite3").Error):
+                h.add("ERROR","Transcript save failed; disk history may be stale. Reopen before editing if changed.")
+    def session_command(command):
+        nonlocal key,revision
+        action,_,value=command.partition(" ")
+        action=action.lower()
+        if action not in ("/sessions","/new","/open","/rename","/delete"):
+            return False
+        if store is None:
+            h.add("WARNING","Saved history disabled. Start with --save-history.")
+            return True
+        try:
+            if action=="/sessions":
+                rows=store.list()
+                h.add("SYSTEM","Saved conversations:\n"+"\n".join(k+" | "+title for k,title,_ in rows) if rows else "No saved conversations.")
+            elif action=="/new":
+                new_key=store.create(value.strip() or "New conversation")
+                h.clear()
+                key,revision=new_key,0
+                h.add("SYSTEM","New saved conversation: "+key)
+                persist()
+            elif action=="/open":
+                rows,new_revision=store.load(value.strip())
+                h.restore(rows)
+                key,revision=value.strip(),new_revision
+                h.add("SYSTEM","History restored. Model context starts fresh.")
+            elif action=="/rename":
+                if key is None: raise ValueError("No conversation selected")
+                store.rename(key,value.strip())
+                h.add("SYSTEM","Conversation renamed.")
+            elif action=="/delete":
+                target=value.strip()
+                store.delete(target)
+                if target==key:
+                    key=None; revision=0; h.clear()
+                h.add("SYSTEM","Saved conversation deleted.")
+        except (OSError,ValueError,__import__("sqlite3").Error):
+            h.add("WARNING","Saved conversation operation failed; check ID, title or storage availability.")
+        return True
+
     events=Queue()
     stop=Event()
     active=None
@@ -152,6 +222,7 @@ def run_live(args, core, natural_prompt, neural_command):
                     h.add("ERROR",value)
                 elif kind=="finished":
                     busy=False
+                    persist()
             draw()
             if not msvcrt.kbhit():
                 sleep(.08)
@@ -178,10 +249,16 @@ def run_live(args, core, natural_prompt, neural_command):
                 current=""; recalled=None; h.scroll=0
                 if not command: continue
                 if command.lower() in ("exit","quit","/exit"): return 0
+                if session_command(command): continue
                 if command.lower() in ("clear","/clear"):
-                    h.clear(); h.add("SYSTEM","Session history and model context cleared."); continue
+                    h.clear(); h.add("SYSTEM","Session history and model context cleared."); persist(); continue
                 if command.lower() in ("help","/help","/history"):
-                    h.add("SYSTEM","Up/Down recalls requests; PgUp/PgDn browses messages. /clear erases session history and context. Esc exits. Ask naturally or use ask."); continue
+                    h.add("SYSTEM","Up/Down recalls requests; PgUp/PgDn browses messages. /clear erases session history and context. Esc exits. Ask naturally or use ask. Saved mode: /sessions, /new [title], /open ID, /rename TITLE, /delete ID."); continue
+                if store is not None and key is None:
+                    try:
+                        key=store.create(command[:80]); revision=0
+                    except (OSError,ValueError,__import__("sqlite3").Error):
+                        h.add("ERROR","Cannot create saved conversation."); continue
                 h.requests.append(command)
                 h.add("YOU",command)
                 prompt=natural_prompt(command)
@@ -192,6 +269,7 @@ def run_live(args, core, natural_prompt, neural_command):
                     else:
                         h.add("WARNING","Command unavailable in live view. Use standard terminal for model inventory.")
                     continue
+                persist()
                 busy=True; started=monotonic(); answer_item=None
                 active=Thread(target=inference_worker,args=(prompt,h.context,args,core,events,stop),daemon=True)
                 active.start()
