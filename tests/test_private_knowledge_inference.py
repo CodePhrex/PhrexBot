@@ -63,3 +63,13 @@ class PrivateInferenceTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.answer(enabled=True, local_verified=True)
         self.assertEqual(ai.call_count, 1)
+
+    @patch("private_knowledge_inference.LocalIntelligence")
+    def test_long_answer_preserves_all_retrieved_ids(self, ai):
+        second = self.memory.teach("T1:U1", "U1", "DNS", "second fact")
+        ai.return_value.answer.return_value = "x" * 12000
+        result = self.answer(enabled=True, local_verified=True)
+        self.assertLessEqual(len(result), 3000)
+        self.assertIn("[Answer truncated]", result)
+        suffix = result.split("Retrieved source IDs: ")[-1]
+        self.assertEqual(set(suffix.split(", ")), {self.ident, second})
