@@ -168,7 +168,8 @@ def main(shutdown_requested=None):
             return
         if question.strip().lower() in ("", "help"):
             ack()
-            respond(text=HELP, blocks=help_blocks(), response_type="ephemeral")
+            from command_reference import help_payload
+            respond(**help_payload())
             return
         if question.strip().lower().split()[:1] == ["retry"]:
             ack()

@@ -98,3 +98,25 @@ def help_blocks():
                  for line in wrap(paragraph,width=WIDTH-2,break_long_words=False,break_on_hyphens=False)]))
     return [{"type":"rich_text","elements":[{"type":"rich_text_preformatted",
         "elements":[{"type":"text","text":p}]}]} for p in console(sections)]
+
+def help_payload():
+    """One colored category attachment at a time; no duplicate top-level text."""
+    from chroma import COLORS, command_tone
+    from visual_presentation import header, plain_sections
+    count=sum(len(rows) for _,rows in GROUPS)
+    intro=f"{count} command entries | {len(GROUPS)} categories\nhttps://codephrex.com\n"+INTRO
+    attachments=[{"color":COLORS["neutral"],"fallback":"PHREX | Command Center\n"+intro,
+                  "blocks":[header("PHREX | COMMAND CENTER"),*plain_sections(intro)]}]
+    for title,rows in GROUPS:
+        # Derive accents from registered command syntax, not returned content.
+        tones={command_tone(row[0]) for row in rows}
+        tone=next(iter(tones)) if len(tones)==1 else "neutral"
+        if tone not in COLORS:
+            tone="neural" if title.startswith("Conversational") else "neutral"
+        body="\n\n".join(entry(row) for row in rows)
+        attachments.append({"color":COLORS[tone],"fallback":title+"\n"+body,
+                            "blocks":[header(title),*plain_sections(body)]})
+    if len(attachments)>30 or sum(len(a["blocks"]) for a in attachments)>50:
+        raise ValueError("Command reference exceeds presentation budget")
+    return {"attachments":attachments,"response_type":"ephemeral",
+            "unfurl_links":False,"unfurl_media":False}
