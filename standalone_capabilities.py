@@ -1,0 +1,47 @@
+"""Closed capability registry for the initial standalone command surface.
+
+Recognition does not grant permission or imply a configured runtime.
+"""
+from dataclasses import dataclass
+from types import MappingProxyType
+from standalone_identity import Capability
+
+@dataclass(frozen=True)
+class CommandSpec:
+    action: str
+    capability: Capability
+    connected: bool
+    max_arguments: int
+
+def spec(action,capability,connected=False,max_arguments=0):
+    return CommandSpec(action,capability,connected,max_arguments)
+
+COMMANDS=MappingProxyType({
+    "help":spec("help",Capability.CATALOG),
+    "capabilities":spec("capabilities",Capability.CATALOG),
+    **{name:spec(name,Capability.PROJECT,True,1) for name in
+       ("status","builds","progress","digest","alerts","approvals","security")},
+})
+
+def resolve(command):
+    """Return canonical spec and arguments, or None for unsupported syntax."""
+    if not isinstance(command,str) or len(command)>256 or any(ord(c)<32 or ord(c)==127 for c in command):
+        return None
+    parts=command.strip().split() or ["help"]
+    action=parts[0].lower()
+    entry=COMMANDS.get(action)
+    if entry is None or len(parts)-1>entry.max_arguments:
+        return None
+    if len(parts)>1:
+        import re
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",parts[1]) or parts[1] in (".",".."):
+            return None
+    return entry,tuple(p.lower() for p in parts[1:])
+
+def available(authorization,principal,*,connected=False):
+    """Only authorized and mode-compatible entries; no provider readiness claim."""
+    if type(connected) is not bool:
+        raise ValueError("Invalid runtime mode")
+    return tuple(entry for entry in COMMANDS.values()
+                 if (connected or not entry.connected)
+                 and authorization.permits(principal,entry.capability))
