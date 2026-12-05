@@ -1,0 +1,34 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from memory_commands import memory_command
+
+
+class MemoryCommandsTests(unittest.TestCase):
+    def test_lifecycle_and_isolation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "memory.db"
+            with patch.dict(os.environ, {"PHREX_MEMORY_DB": str(path)}):
+                def cmd(question, user="U1", team="T1"):
+                    return memory_command(question, {"user_id": user, "team_id": team},
+                                          "T1", {"U1", "U2"})
+                self.assertIn("Administrator", cmd("teach DNS | fact", "U3"))
+                self.assertIn("Administrator", cmd("teach DNS | fact", team="T2"))
+                self.assertFalse(path.exists())
+                ident = cmd("teach DNS | Original fact").split()[-1]
+                self.assertIn("Original fact", cmd("recall DNS"))
+                self.assertIn("no matching", cmd("recall DNS", "U2"))
+                self.assertIn("unavailable", cmd(f"correct {ident} | Wrong", "U2"))
+                self.assertIn("unavailable", cmd(f"forget {ident} confirm", "U2"))
+                self.assertIn("corrected", cmd(f"correct {ident} | Revised fact"))
+                self.assertIn("Revised fact", cmd("recall DNS"))
+                self.assertIn("Usage", cmd(f"forget {ident}"))
+                self.assertIn("1 personal", cmd("memory status"))
+                self.assertIn("removed", cmd(f"forget {ident} confirm"))
+                self.assertIn("0 personal", cmd("knowledge"))
+
+    def test_disabled(self):
+        with patch.dict(os.environ, {"PHREX_MEMORY_DB": ""}):
+            self.assertIn("disabled", memory_command("knowledge", {"user_id": "U1", "team_id": "T1"}, "T1", {"U1"}))
