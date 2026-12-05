@@ -7,6 +7,7 @@ import os
 import sys
 from contextlib import nullcontext
 from standalone_session import local_session, project_inventory
+import standalone_neural_core as neural_core
 from uuid import uuid4
 from dataclasses import asdict
 from standalone_commands import CommandResult
@@ -65,6 +66,7 @@ def main(argv=None):
     mode.add_argument("--port",type=int,help="Explicit local gateway port; otherwise offline")
     mode.add_argument("--session",action="store_true",help="Start an ephemeral catalog-only loopback gateway")
     mode.add_argument("--project-session",action="store_true",help="Explicitly authorize read-only GitHub project reports")
+    mode.add_argument("--neural",action="store_true",help="Explicit local Neural Core session; no private memory or tools")
     parser.add_argument("--project",action="append",default=[],help="Approved project alias; repeat to select multiple")
     parser.add_argument("--json",action="store_true")
     parser.add_argument("--no-color",action="store_true")
@@ -100,6 +102,8 @@ def main(argv=None):
         except (ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):
             print("Credential input unavailable.",file=sys.stderr)
             return 2
+    if args.neural:
+        return run_neural_terminal(args)
     try:
         with local_session(projects=args.project,github_token=github_token) if (args.session or args.project_session) else nullcontext(None) as session:
             return run_terminal(args,session.port if session else args.port,session.secret if session else secret)
@@ -126,6 +130,47 @@ def run_terminal(args,port,credential):
         if command.strip().lower() in ("exit","quit"):
             return 0
         run(command)
+
+def neural_command(command):
+    """Local process-owned capability; never exposed through project gateways."""
+    action,_,prompt=command.strip().partition(" ")
+    action=action.lower()
+    if action in ("","help","capabilities") and not prompt:
+        return CommandResult("ok","PHREX | Neural Core","neutral",
+            "Available commands: help, capabilities, model, ask <prompt>\nMode: local Neural Core; no memory, tools or cloud fallback.\nProvider readiness: untested.")
+    if action=="model" and not prompt:
+        ready=neural_core.model_available()
+        return CommandResult("ok" if ready else "unavailable","PHREX | Model inventory",
+            "operational" if ready else "warning",neural_core.MODEL+(" — inventory verified; generation not tested." if ready else " — unavailable or digest mismatch."))
+    if action!="ask" or not prompt.strip():
+        return CommandResult("denied","PHREX | Access denied","critical","Unsupported Neural Core command.")
+    try:
+        answer=neural_core.generate(prompt)
+    except (neural_core.CoreUnavailable,ValueError):
+        return CommandResult("unavailable","PHREX | Neural Core unavailable","warning","Local inference failed or prompt invalid.")
+    return CommandResult("ok","PHREX | Neural Core — "+neural_core.MODEL,"operational",answer)
+
+def run_neural_terminal(args):
+    color=sys.stdout.isatty() and not args.no_color and "NO_COLOR" not in os.environ
+    def run(command):
+        result=neural_command(command)
+        print(render(result,color=color,json_output=args.json))
+        return 0 if result.status=="ok" else 1
+    if args.command:
+        return run(" ".join(args.command))
+    print("PHREX | STANDALONE — NEURAL CORE")
+    print("Local model prompts only. No private memory, tools or cloud fallback.")
+    print("Type help for available commands; exit to leave.")
+    while True:
+        try:
+            command=input("PHREX > ")
+            if command.strip().lower() in ("exit","quit"):
+                return 0
+            run(command)
+        except (EOFError,KeyboardInterrupt):
+            print()
+            return 0
+
 
 if __name__=="__main__":
     raise SystemExit(main())
