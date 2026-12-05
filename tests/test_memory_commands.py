@@ -32,3 +32,36 @@ class MemoryCommandsTests(unittest.TestCase):
     def test_disabled(self):
         with patch.dict(os.environ, {"PHREX_MEMORY_DB": ""}):
             self.assertIn("disabled", memory_command("knowledge", {"user_id": "U1", "team_id": "T1"}, "T1", {"U1"}))
+
+    def test_document_commands(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            inbox = root / "inbox"
+            for user in ("U1", "U2"):
+                (inbox / "T1" / user).mkdir(parents=True)
+            (inbox / "T1" / "U1" / "network.md").write_text("DNS resolves names", encoding="utf-8")
+            with patch.dict(os.environ, {
+                "PHREX_MEMORY_DB": str(root / "memory.db"),
+                "PHREX_MEMORY_INBOX": str(inbox),
+                "PHREX_DOCUMENT_INGESTION_ENABLED": "0",
+            }):
+                def cmd(question, user="U1", team="T1"):
+                    return memory_command(question, {"user_id": user, "team_id": team}, "T1", {"U1", "U2"})
+                self.assertIn("disabled", cmd("ingest network.md"))
+                os.environ["PHREX_DOCUMENT_INGESTION_ENABLED"] = "1"
+                self.assertIn("Administrator", cmd("ingest network.md", "U3"))
+                self.assertIn("Administrator", cmd("ingest network.md", team="T2"))
+                self.assertIn("unavailable", cmd("ingest network.md", "U2"))
+                self.assertIn("invalid", cmd("ingest ../network.md"))
+                result = cmd("ingest network.md")
+                self.assertIn("ingested", result)
+                ident = result.split("ID ")[1].split(";")[0]
+                self.assertIn("duplicate", cmd("ingest network.md"))
+                self.assertIn(ident, cmd("documents"))
+                self.assertIn("No imported", cmd("documents", "U2"))
+                self.assertIn("DNS resolves names", cmd("recall DNS"))
+                self.assertIn("unavailable", cmd(f"documents remove {ident} confirm", "U2"))
+                self.assertIn("Usage", cmd(f"documents remove {ident}"))
+                self.assertIn("removed", cmd(f"documents remove {ident} confirm"))
+                self.assertIn("no matching", cmd("recall DNS"))
+                self.assertTrue((inbox / "T1" / "U1" / "network.md").exists())
