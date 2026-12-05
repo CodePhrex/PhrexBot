@@ -71,6 +71,7 @@ def main(argv=None):
     mode.add_argument("--session",action="store_true",help="Start an ephemeral catalog-only loopback gateway")
     mode.add_argument("--project-session",action="store_true",help="Explicitly authorize read-only GitHub project reports")
     mode.add_argument("--neural",action="store_true",help="Explicit local Neural Core session; no private memory or tools")
+    parser.add_argument("--live-projects",action="store_true",help="Opt in to read-only project reports within local live inference")
     parser.add_argument("--project",action="append",default=[],help="Approved project alias; repeat to select multiple")
     parser.add_argument("--tokens",type=int,choices=range(32,513),metavar="32-512",default=None)
     parser.add_argument("--keep-alive",choices=("0","2m","5m"),default=None)
@@ -80,6 +81,8 @@ def main(argv=None):
     parser.add_argument("--save-history",action="store_true",help="Opt in to local plaintext transcript storage")
     parser.add_argument("command",nargs="*")
     args=parser.parse_args(argv)
+    if args.live_projects and not (args.live and args.neural):
+        parser.error("--live-projects requires --neural --live")
     if args.save_history and not args.live:
         parser.error("--save-history requires --live")
     if args.live and (not args.neural or args.command or args.json):
@@ -90,14 +93,14 @@ def main(argv=None):
         parser.error("--json requires a command")
     secret=None
     github_token=None
-    if args.project and not args.project_session:
-        parser.error('--project requires --project-session')
-    if args.project_session:
+    if args.project and not (args.project_session or args.live_projects):
+        parser.error('--project requires --project-session or --live-projects')
+    if args.project_session or args.live_projects:
         try:
             project_inventory(args.project)
         except ValueError:
             parser.error('Select one or more distinct approved project aliases')
-    if args.port is not None or args.project_session:
+    if args.port is not None or args.project_session or args.live_projects:
         if not sys.stdin.isatty():
             parser.error("Connected mode requires an interactive credential prompt")
         # Refuse environments where getpass would echo the secret.
@@ -105,7 +108,7 @@ def main(argv=None):
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error",getpass.GetPassWarning)
-                if args.project_session:
+                if args.project_session or args.live_projects:
                     github_token=getpass.getpass("Independent fine-grained GitHub token (read-only): ")
                 else:
                     secret=getpass.getpass("Gateway credential: ")
@@ -119,6 +122,14 @@ def main(argv=None):
     if args.neural:
         if args.live:
             from standalone_live import run_live
+            if args.live_projects:
+                try:
+                    with local_session(projects=args.project,github_token=github_token) as session:
+                        return run_live(args,neural_core,natural_prompt,neural_command,
+                            project_dispatch=lambda command: connected(command,session.port,session.secret))
+                except (OSError,ValueError):
+                    print("Project session unavailable.",file=sys.stderr)
+                    return 2
             return run_live(args,neural_core,natural_prompt,neural_command)
         return run_neural_terminal(args)
     try:
