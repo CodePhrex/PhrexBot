@@ -62,7 +62,7 @@ class KnowledgeVectors:
         if type(max_candidates) is not int or not 1 <= max_candidates <= 5000:
             raise ValueError("Invalid candidate limit")
         with self.memory._db() as db:
-            rows = db.execute("""SELECT k.id,k.subject,k.source,v.vector
+            rows = db.execute("""SELECT k.id,k.subject,k.source,k.created_at,v.vector
                 FROM knowledge_vectors v JOIN knowledge k ON k.id=v.entry_id
                 WHERE k.scope=? AND v.model=? AND v.dimensions=?
                 ORDER BY k.created_at DESC,k.id LIMIT ?""",
@@ -71,6 +71,6 @@ class KnowledgeVectors:
             for row in rows:
                 vector = struct.unpack("<" + "f" * len(query), row["vector"])
                 score = max(-1.0, min(1.0, math.fsum(a*b for a,b in zip(query,vector))))
-                ranked.append(dict(id=row["id"], subject=row["subject"], source=row["source"], similarity=score))
+                ranked.append(dict(id=row["id"], subject=row["subject"], source=row["source"], created_at=row["created_at"], similarity=score))
             ranked.sort(key=lambda item: (-item["similarity"], item["id"]))
             return ranked[:limit]
