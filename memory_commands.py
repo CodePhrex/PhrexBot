@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from neural_memory import NeuralMemory
 
-ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox", "search", "learn", "master", "brilliance", "nexus"}
+ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox", "search", "learn", "master", "brilliance", "nexus", "experience"}
 
 
 def memory_command(question, body, team, administrators):
@@ -24,9 +24,14 @@ def memory_command(question, body, team, administrators):
         return "Learning objectives disabled."
     if action == "nexus" and os.getenv("PHREX_NEXUS_ENABLED") != "1":
         return "Neural Nexus disabled."
+    if action == "experience" and os.getenv("PHREX_EXPERIENCE_ENABLED") != "1":
+        return "Experiential Intelligence disabled."
     try:
         memory = NeuralMemory(path)
         scope = team + ":" + user
+        if action == "experience":
+            from experience_commands import experience_command
+            return experience_command(memory,scope,arg)
         if action == "nexus":
             from nexus_commands import nexus_command
             return nexus_command(memory,scope,arg)
