@@ -16,7 +16,7 @@ from standalone_telemetry import InferenceStats
 from standalone_catalog import help_text, completions, PROJECT
 from standalone_capabilities import resolve
 from standalone_service_status import service_status
-from standalone_session_status import ready_label, project_state, session_status, verification_worker
+from standalone_session_status import ready_label, project_state, session_status, verification_worker, readiness_role, status_rows
 
 def literal(text):
     return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
@@ -150,7 +150,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     report_view=History()
     showing_report=False
     gateway_state="checking" if project_dispatch else "disabled"
-    startup_result="Project routing not enabled."
+    startup_result="Startup verification not completed."
+    model_state="not probed"
+    component_view=History()
+    showing_components=False
     def persist():
         nonlocal revision
         if store is not None and key is not None:
@@ -210,11 +213,9 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     last_frame=None
     def start_verification():
         nonlocal active,busy,started,gateway_state
-        if project_dispatch is None:
-            h.add("SYSTEM","Project routing is disabled."); return
-        gateway_state="checking"
+        gateway_state="checking" if project_dispatch else "disabled"
         busy=True; started=monotonic()
-        active=Thread(target=verification_worker,args=(project_dispatch,events),daemon=True)
+        active=Thread(target=verification_worker,args=(project_dispatch,events,core),daemon=True)
         active.start()
     def draw():
         nonlocal last_frame
@@ -223,17 +224,17 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
         if width<28 or height<10:
             frame="Resize terminal to at least 30 x 10."
         else:
-            visible=report_view if showing_report else h
+            visible=component_view if showing_components else (report_view if showing_report else h)
             rows=window_rows(visible,width,height,monotonic())
             def paint(role,value):
                 value=literal(value)[:width]
                 return "\x1b["+ROLE_COLORS[role]+"m"+value+"\x1b[0m" if color and role in ROLE_COLORS else value
             lines=[paint("PHREX","PHREX | CHROMA LIVE | "+core.MODEL),
-                   paint("SYSTEM","Session history | "+("Unsaved project report" if showing_report else ("Browsing" if h.scroll else "Live"))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
+                   paint("SYSTEM","Session history | "+("Component readiness" if showing_components else ("Unsaved project report" if showing_report else ("Browsing" if h.scroll else "Live")))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
             lines.extend(paint(role,text) for role,text in rows)
             lines.extend([""]*max(0,height-7-len(rows)))
             status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else ("READY | Project report (unsaved)" if showing_report else ready_label(project_dispatch is not None,gateway_state))
-            lines.extend([paint("PROCESSING" if busy else "SUCCESS",status),
+            lines.extend([paint("PROCESSING" if busy else readiness_role(project_dispatch is not None,gateway_state),status),
                           paint("YOU","YOU > "+current[-max(1,width-6):]),
                           "Up/Down recall | PgUp/PgDn history | Esc exit"[:width],
                           "/clear resets history + context | /help"[:width]])
@@ -244,7 +245,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             last_frame=frame
     try:
         sys.stdout.write("\x1b[?1049h\x1b[?25l")
-        if project_dispatch is not None: start_verification()
+        start_verification()
         while True:
             while True:
                 try: kind,value=events.get_nowait()
@@ -259,10 +260,12 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     h.add("SUCCESS",f"Complete: {elapsed:.1f}s"+(" | "+details if details else ""))
                 elif kind=="error":
                     h.add("ERROR",value)
+                elif kind=="model_verification":
+                    model_state=value
                 elif kind=="verification_result":
-                    gateway_state=project_state(value.status)
-                    startup_result="Project readiness: "+gateway_state+"\n"+value.text
-                    h.add("SUCCESS" if value.status=="ok" else "WARNING", "PHREX | Project verification: "+gateway_state)
+                    gateway_state=project_state(value.status) if project_dispatch else "disabled"
+                    startup_result="Neural Core: "+model_state+"; inference not verified by inventory\nProject readiness: "+gateway_state+"\n"+value.text
+                    h.add(readiness_role(project_dispatch is not None,gateway_state), "PHREX | Startup verification\n"+startup_result)
                     busy=False
                 elif kind=="project_result":
                     gateway_state=project_state(value.status)
@@ -282,7 +285,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             ch=msvcrt.getwch()
             if ch in ("\x00","\xe0"):
                 scan=msvcrt.getwch()
-                visible=report_view if showing_report else h
+                visible=component_view if showing_components else (report_view if showing_report else h)
                 if scan=="I": visible.scroll+=10
                 elif scan=="Q": visible.scroll=max(0,visible.scroll-10)
                 elif scan=="H" and h.requests:
@@ -307,6 +310,8 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 current=""; recalled=None; h.scroll=0
                 if not command: continue
                 showing_report=False
+                showing_components=False
+                component_view.scroll=0
                 if project_dispatch is not None and command.lower().split()[0] in PROJECT:
                     report_view.clear()
                     report_view.add("YOU",command)
@@ -327,7 +332,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     h.add("SYSTEM","Credential source: "+getattr(args,"credential_source","not applicable")+"\nUse --remember-token to save, --prompt-token to bypass, or --forget-token alone to remove. Restart to reauthenticate."); continue
                 if command.lower() in ("capabilities","/status"):
                     result=service_status()
-                    h.add("SYSTEM",session_status(project_dispatch is not None,gateway_state,store is not None,result.text)+"\nCredential source: "+getattr(args,"credential_source","not applicable")); continue
+                    component_view.clear()
+                    for role,line in status_rows(project_dispatch is not None,gateway_state,store is not None,result.text,model_state,getattr(args,"credential_source","not applicable")):
+                        component_view.add(role,"\u2502 "+line)
+                    showing_components=True; continue
                 if command.lower().split()[0] in ("help","/help","/history"):
                     h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)); continue
                 if command.lower()=="health":
