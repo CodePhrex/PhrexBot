@@ -1,5 +1,31 @@
 """Session presentation and read-only project verification."""
 from standalone_commands import CommandResult
+from standalone_telemetry import InferenceStats
+from time import monotonic
+from datetime import datetime, timezone
+
+def inference_probe(core,stop=None):
+    """Fixed synthetic prompt, no conversation context, no cloud fallback."""
+    stats=InferenceStats(); start=monotonic(); first=None; parts=[]; stream=None
+    try:
+        stream=core.stream_generate("Reply with exactly the word READY.",num_predict=32,keep_alive="2m",stats=stats)
+        for part in stream:
+            if stop is not None and stop.is_set(): raise ValueError("Cancelled")
+            if first is None and part.strip(): first=monotonic()-start
+            parts.append(part)
+        if first is None or "".join(parts).strip().strip(".").upper()!="READY":
+            raise ValueError("Unexpected test response")
+        return ("SUCCESS",f"Inference: verified | first text {first:.2f}s | total {monotonic()-start:.2f}s"+(" | "+stats.summary() if stats.summary() else ""))
+    except Exception:
+        return ("WARNING","Inference: test incomplete or unexpected response")
+    finally:
+        if stream is not None:
+            try: stream.close()
+            except Exception: pass
+
+def compact_rows(rows,width):
+    import textwrap
+    return [(role,part) for role,line in rows for part in (textwrap.wrap(line,width=max(1,width-2),subsequent_indent="  ") or [""])]
 
 def verification_worker(dispatch,events,core=None):
     if core is not None:
@@ -30,7 +56,7 @@ def readiness_role(enabled,state):
     if not enabled: return "SYSTEM"
     return {"last report succeeded":"SUCCESS","last report denied":"ERROR","checking":"PROCESSING"}.get(state,"WARNING")
 
-def status_rows(enabled,state,saved,service_text,model="not probed",credential="not applicable"):
+def status_rows(enabled,state,saved,service_text,model="not probed",credential="not applicable",inference=None):
     rows=[("PHREX","PHREX | Component readiness"),
           ("SUCCESS" if model=="inventory verified" else "WARNING","Neural Core: "+model+"; inference not verified by inventory"),
           ("TELEMETRY","Neural Cloud: not enabled in this runtime"),
@@ -38,6 +64,7 @@ def status_rows(enabled,state,saved,service_text,model="not probed",credential="
           ("WARNING","Sentinel: production readiness not verified"),
           ("SYSTEM","Conversations: "+("persistent (plaintext)" if saved else "session only")),
           ("SYSTEM","Credential source: "+credential)]
+    if inference is not None: rows.insert(2,inference)
     for line in service_text.splitlines():
         role="SYSTEM"
         if line=="Windows service state: running": role="SUCCESS"

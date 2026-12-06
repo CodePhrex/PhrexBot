@@ -16,7 +16,7 @@ from standalone_telemetry import InferenceStats
 from standalone_catalog import help_text, completions, PROJECT
 from standalone_capabilities import resolve
 from standalone_service_status import service_status
-from standalone_session_status import ready_label, project_state, session_status, verification_worker, readiness_role, status_rows
+from standalone_session_status import ready_label, project_state, session_status, verification_worker, readiness_role, status_rows, inference_probe, compact_rows
 
 def literal(text):
     return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
@@ -153,6 +153,8 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     startup_result="Startup verification not completed."
     model_state="not probed"
     component_view=History()
+    component_rows=()
+    inference_state=("WARNING","Inference: not tested")
     showing_components=False
     def persist():
         nonlocal revision
@@ -225,7 +227,13 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             frame="Resize terminal to at least 30 x 10."
         else:
             visible=component_view if showing_components else (report_view if showing_report else h)
-            rows=window_rows(visible,width,height,monotonic())
+            if showing_components:
+                all_rows=compact_rows(component_rows,width)
+                count=max(1,height-7)
+                visible.scroll=min(max(0,visible.scroll),max(0,len(all_rows)-count))
+                rows=all_rows[visible.scroll:visible.scroll+count]
+            else:
+                rows=window_rows(visible,width,height,monotonic())
             def paint(role,value):
                 value=literal(value)[:width]
                 return "\x1b["+ROLE_COLORS[role]+"m"+value+"\x1b[0m" if color and role in ROLE_COLORS else value
@@ -260,6 +268,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     h.add("SUCCESS",f"Complete: {elapsed:.1f}s"+(" | "+details if details else ""))
                 elif kind=="error":
                     h.add("ERROR",value)
+                elif kind=="inference_probe":
+                    inference_state=value
+                    h.add(value[0],value[1])
+                    busy=False
                 elif kind=="model_verification":
                     model_state=value
                 elif kind=="verification_result":
@@ -286,8 +298,8 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             if ch in ("\x00","\xe0"):
                 scan=msvcrt.getwch()
                 visible=component_view if showing_components else (report_view if showing_report else h)
-                if scan=="I": visible.scroll+=10
-                elif scan=="Q": visible.scroll=max(0,visible.scroll-10)
+                if scan=="I": visible.scroll=max(0,visible.scroll-10) if showing_components else visible.scroll+10
+                elif scan=="Q": visible.scroll=visible.scroll+10 if showing_components else max(0,visible.scroll-10)
                 elif scan=="H" and h.requests:
                     if recalled is None: draft=current; recalled=len(h.requests)
                     recalled=max(0,recalled-1); current=h.requests[recalled]
@@ -324,6 +336,11 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 if session_command(command): continue
                 if command.lower() in ("clear","/clear"):
                     h.clear(); h.add("SYSTEM","Session history and model context cleared."); persist(); continue
+                if command.lower()=="/inference":
+                    busy=True; started=monotonic()
+                    def probe_worker():
+                        events.put(("inference_probe",inference_probe(core,stop)))
+                    active=Thread(target=probe_worker,daemon=True); active.start(); continue
                 if command.lower()=="/verify":
                     start_verification(); continue
                 if command.lower()=="/startup":
@@ -333,8 +350,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 if command.lower() in ("capabilities","/status"):
                     result=service_status()
                     component_view.clear()
-                    for role,line in status_rows(project_dispatch is not None,gateway_state,store is not None,result.text,model_state,getattr(args,"credential_source","not applicable")):
-                        component_view.add(role,"\u2502 "+line)
+                    component_rows=tuple((role,"\u2502 "+line) for role,line in status_rows(project_dispatch is not None,gateway_state,store is not None,result.text,model_state,getattr(args,"credential_source","not applicable"),inference_state))
                     showing_components=True; continue
                 if command.lower().split()[0] in ("help","/help","/history"):
                     h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)); continue
