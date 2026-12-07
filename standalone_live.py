@@ -213,8 +213,14 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     started=0.
     color=not args.no_color and "NO_COLOR" not in os.environ
     last_frame=None
-    def start_verification():
-        nonlocal active,busy,started,gateway_state
+    # Lightweight checks only; never refresh credentials or generate text automatically.
+    verification_interval=300.0
+    last_verified=None
+    next_verification=0.0
+    background_check=False
+    def start_verification(*,background=False):
+        nonlocal active,busy,started,gateway_state,background_check
+        background_check=background
         gateway_state="checking" if project_dispatch else "disabled"
         busy=True; started=monotonic()
         active=Thread(target=verification_worker,args=(project_dispatch,events,core),daemon=True)
@@ -275,9 +281,13 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 elif kind=="model_verification":
                     model_state=value
                 elif kind=="verification_result":
+                    last_verified=datetime.now().astimezone()
+                    next_verification=monotonic()+verification_interval
                     gateway_state=project_state(value.status) if project_dispatch else "disabled"
                     startup_result="Neural Core: "+model_state+"; inference not verified by inventory\nProject readiness: "+gateway_state+"\n"+value.text
-                    h.add(readiness_role(project_dispatch is not None,gateway_state), "PHREX | Startup verification\n"+startup_result)
+                    if not background_check:
+                        h.add(readiness_role(project_dispatch is not None,gateway_state), "PHREX | Verification\n"+startup_result)
+                    background_check=False
                     busy=False
                 elif kind=="project_result":
                     gateway_state=project_state(value.status)
@@ -290,6 +300,8 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 elif kind=="finished":
                     busy=False
                     persist()
+            if not busy and not current and not showing_components and not showing_report and monotonic()>=next_verification:
+                start_verification(background=True)
             draw()
             if not msvcrt.kbhit():
                 sleep(.08)
@@ -344,13 +356,14 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 if command.lower()=="/verify":
                     start_verification(); continue
                 if command.lower()=="/startup":
-                    h.add("SYSTEM",startup_result); continue
+                    h.add("SYSTEM",startup_result+"\nLast verification: "+(last_verified.isoformat(timespec="seconds") if last_verified else "not completed")); continue
                 if command.lower()=="/credentials":
                     h.add("SYSTEM","Credential source: "+getattr(args,"credential_source","not applicable")+"\nUse --remember-token to save, --prompt-token to bypass, or --forget-token alone to remove. Restart to reauthenticate."); continue
                 if command.lower() in ("capabilities","/status"):
                     result=service_status()
                     component_view.clear()
                     component_rows=tuple((role,"\u2502 "+line) for role,line in status_rows(project_dispatch is not None,gateway_state,store is not None,result.text,model_state,getattr(args,"credential_source","not applicable"),inference_state))
+                    component_rows+=(("TELEMETRY","Last verification: "+(last_verified.isoformat(timespec="seconds") if last_verified else "not completed")),)
                     showing_components=True; continue
                 if command.lower().split()[0] in ("help","/help","/history"):
                     h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)); continue
