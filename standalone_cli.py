@@ -143,9 +143,14 @@ def main(argv=None):
             from standalone_live import run_live
             if args.live_projects:
                 try:
-                    with local_session(projects=args.project,github_token=github_token) as session:
+                    from standalone_reconnect import ProjectConnection
+                    from standalone_credentials import load
+                    # Only an explicitly saved credential may be reloaded automatically.
+                    reload_token=load if args.credential_source.startswith("Windows Credential Manager") else None
+                    with ProjectConnection(args.project,github_token,local_session,connected,reload_token=reload_token) as connection:
+                        github_token=None
                         return run_live(args,neural_core,natural_prompt,neural_command,
-                            project_dispatch=lambda command: connected(command,session.port,session.secret))
+                            project_dispatch=connection)
                 except (OSError,ValueError):
                     print("Project session unavailable.",file=sys.stderr)
                     return 2
