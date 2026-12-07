@@ -229,9 +229,13 @@ def main(shutdown_requested=None):
     lifecycle = Lifecycle(app.client, team, router is not None, len(repos), shutdown_requested is not None, audit)
     from research_timer import ResearchTimer
     research_timer = ResearchTimer(os.environ, audit)
+    from contextlib import ExitStack
+    from standalone_runtime_registration import register_diagnostics
+    diagnostic_stack = ExitStack()
     clean_exit = False
     try:
         if shutdown_requested is not None:
+            register_diagnostics(diagnostic_stack, env=os.environ, model=model, router=router, audit=audit)
             research_timer.start()
         factory = lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"])
         stops = (resource_stop, log_stop, retention_stop, resource_audit_stop, research_timer)
@@ -249,6 +253,7 @@ def main(shutdown_requested=None):
         audit.error("Application runtime failed")
         raise
     finally:
+        diagnostic_stack.close()
         research_timer.set()
         research_timer.join()
         resource_audit_stop.set()
