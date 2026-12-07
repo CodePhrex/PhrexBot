@@ -15,6 +15,7 @@ class Realm(str, Enum):
 class Capability(str, Enum):
     CATALOG = "catalog.read"
     PROJECT = "project.read"
+    RUNTIME_DIAGNOSTICS = "runtime.diagnostics.read"
 
 @dataclass(frozen=True)
 class Principal:

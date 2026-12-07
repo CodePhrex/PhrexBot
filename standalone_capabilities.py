@@ -19,6 +19,7 @@ def spec(action,capability,connected=False,max_arguments=0):
 COMMANDS=MappingProxyType({
     "help":spec("help",Capability.CATALOG),
     "capabilities":spec("capabilities",Capability.CATALOG),
+    "runtime-health":spec("runtime-health",Capability.RUNTIME_DIAGNOSTICS),
     **{name:spec(name,Capability.PROJECT,True,1) for name in
        ("status","builds","progress","digest","alerts","approvals","security")},
 })
