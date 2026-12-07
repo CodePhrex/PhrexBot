@@ -34,40 +34,49 @@ def api():
     lib.CredFree.restype=None
     return lib
 
-def load():
+def _load(target, validator):
     lib=api()
     ptr=ctypes.POINTER(Credential)()
-    if not lib.CredReadW(TARGET,1,0,ctypes.byref(ptr)):
+    if not lib.CredReadW(target,1,0,ctypes.byref(ptr)):
         if ctypes.get_last_error()==NOT_FOUND: return None
         raise OSError("Credential read failed")
     try:
         n=ptr.contents.CredentialBlobSize
         if not 1<=n<=511 or not ptr.contents.CredentialBlob:
             raise ValueError("Invalid stored credential")
-        return validate(ctypes.string_at(ptr.contents.CredentialBlob,n).decode("ascii"))
+        return validator(ctypes.string_at(ptr.contents.CredentialBlob,n).decode("ascii"))
     finally:
         lib.CredFree(ptr)
 
-def save(token):
-    raw=validate(token).encode("ascii")
+def _save(target, token, validator, label):
+    raw=validator(token).encode("ascii")
     buf=(ctypes.c_ubyte*len(raw)).from_buffer_copy(raw)
     try:
         entry=Credential()
         entry.Type=1
-        entry.TargetName=TARGET
+        entry.TargetName=target
         entry.CredentialBlobSize=len(raw)
         entry.CredentialBlob=ctypes.cast(buf,ctypes.POINTER(ctypes.c_ubyte))
         entry.Persist=2
-        entry.UserName="PHREX read-only project token"
+        entry.UserName=label
         if not api().CredWriteW(ctypes.byref(entry),0):
             raise OSError("Credential write failed")
     finally:
         ctypes.memset(buf,0,len(raw))
 
-def forget():
-    if api().CredDeleteW(TARGET,1,0): return True
+def _forget(target):
+    if api().CredDeleteW(target,1,0): return True
     if ctypes.get_last_error()==NOT_FOUND: return False
     raise OSError("Credential deletion failed")
+
+def load():
+    return _load(TARGET, validate)
+
+def save(token):
+    _save(TARGET, token, validate, "PHREX read-only project token")
+
+def forget():
+    return _forget(TARGET)
 
 def acquire(prompt, *, remember=False, force=False):
     if not (remember or force):
