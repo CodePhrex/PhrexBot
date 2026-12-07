@@ -8,7 +8,9 @@ class StandaloneCapabilityTests(unittest.TestCase):
         self.assertEqual(resolve("STATUS Alpha")[1],("alpha",))
         for cmd in ("status *","status ../x","status ..","status a b","tasks","teach DNS","help extra","status\n","x"*257,None):
             self.assertIsNone(resolve(cmd))
-        self.assertEqual(len(COMMANDS),9)
+        self.assertEqual(set(COMMANDS), {"help", "capabilities", "status", "builds", "progress", "digest", "alerts", "approvals", "security", "runtime-health"})
+        self.assertEqual(resolve("runtime-health")[0].capability, Capability.RUNTIME_DIAGNOSTICS)
+        self.assertIsNone(resolve("runtime-health extra"))
         with self.assertRaises(TypeError):
             COMMANDS["new"]=None
 
@@ -17,6 +19,9 @@ class StandaloneCapabilityTests(unittest.TestCase):
         a=Authorization([Grant(p,Capability.CATALOG),Grant(p,Capability.PROJECT)])
         self.assertEqual(tuple(s.action for s in available(a,p)),("help","capabilities"))
         self.assertEqual(len(available(a,p,connected=True)),9)
+        self.assertNotIn("runtime-health", tuple(s.action for s in available(a,p,connected=True)))
+        diagnostics=Authorization([Grant(p,Capability.RUNTIME_DIAGNOSTICS)])
+        self.assertEqual(tuple(s.action for s in available(diagnostics,p)), ("runtime-health",))
         self.assertEqual(available(Authorization(),p,connected=True),())
         b=Authorization([Grant(p,Capability.CATALOG)])
         self.assertEqual(len(available(b,p,connected=True)),2)
