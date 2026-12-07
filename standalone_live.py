@@ -116,7 +116,7 @@ def project_worker(command, dispatch, events):
     finally:
         events.put(("project_finished",None))
 
-def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=None):
+def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=None, runtime_dispatch=None):
     if os.name!="nt" or not sys.stdin.isatty() or not sys.stdout.isatty():
         print("Live view requires an interactive Windows console.",file=sys.stderr)
         return 2
@@ -149,6 +149,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     h.add("SYSTEM",("Local inference + authorized read-only project reports. Reports are not saved or sent to the model. " if project_dispatch else "Local inference only; no cloud fallback or tools. ")+("Saved history enabled (plaintext on disk). Use /sessions or /new." if store else "No saved transcript."))
     report_view=History()
     showing_report=False
+    runtime_state="not checked" if runtime_dispatch is not None else "disabled"
     gateway_state="checking" if project_dispatch else "disabled"
     startup_result="Startup verification not completed."
     model_state="not probed"
@@ -289,6 +290,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                         h.add(readiness_role(project_dispatch is not None,gateway_state), "PHREX | Verification\n"+startup_result)
                     background_check=False
                     busy=False
+                elif kind=="runtime_result":
+                    runtime_state={"ok":"last snapshot received","denied":"access denied"}.get(value.status,"unavailable")
+                    report_view.add("PHREX" if value.status=="ok" else "WARNING",value.title+"\n"+value.text)
+                    busy=False
                 elif kind=="project_result":
                     gateway_state=project_state(value.status)
                     report_view.add("PHREX" if value.status=="ok" else "WARNING",value.title+"\n"+value.text)
@@ -336,6 +341,16 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 showing_report=False
                 showing_components=False
                 component_view.scroll=0
+                if command.lower().split()[0]=="runtime-health":
+                    report_view.clear(); showing_report=True
+                    if command.lower()!="runtime-health" or runtime_dispatch is None:
+                        report_view.add("WARNING","Use runtime-health with explicit --runtime-port configuration; no arguments.")
+                        continue
+                    busy=True; started=monotonic()
+                    def runtime_worker():
+                        from standalone_runtime_client import read_snapshot
+                        events.put(("runtime_result",read_snapshot(runtime_dispatch)))
+                    active=Thread(target=runtime_worker,daemon=True); active.start(); continue
                 if project_dispatch is not None and command.lower().split()[0] in PROJECT:
                     report_view.clear()
                     report_view.add("YOU",command)
@@ -363,10 +378,11 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     result=service_status()
                     component_view.clear()
                     component_rows=tuple((role,"\u2502 "+line) for role,line in status_rows(project_dispatch is not None,gateway_state,store is not None,result.text,model_state,getattr(args,"credential_source","not applicable"),inference_state))
+                    component_rows+=(("SYSTEM","Production gateway: "+runtime_state),)
                     component_rows+=(("TELEMETRY","Last verification: "+(last_verified.isoformat(timespec="seconds") if last_verified else "not completed")),)
                     showing_components=True; continue
                 if command.lower().split()[0] in ("help","/help","/history"):
-                    h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)); continue
+                    h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)+"\nProduction diagnostics: runtime-health (requires --runtime-port and independent credential)."); continue
                 if command.lower()=="health":
                     result=service_status()
                     h.add("SYSTEM" if result.status=="ok" else "WARNING",result.text); continue
