@@ -12,7 +12,7 @@ FIELDS = (
     ("sentinel", "Sentinel worker", frozenset(("running", "stopped", "disabled", "unknown"))),
 )
 
-def runtime_health(snapshot):
+def runtime_health(snapshot, *, remaining=None):
     unavailable = CommandResult("unavailable", "PHREX | Runtime diagnostics", "warning",
                                 "Authorized production snapshot unavailable.")
     if snapshot is None:
@@ -26,5 +26,13 @@ def runtime_health(snapshot):
     except Exception:
         return unavailable
     lines = [label + ": " + raw[key] for key, label, _ in FIELDS]
+    if remaining is not None:
+        try:
+            seconds=remaining()
+            if type(seconds) is not int or not 0 <= seconds <= 3600:
+                raise ValueError("Invalid expiry telemetry")
+            lines.append(f"Credential remaining at snapshot: {seconds}s")
+        except Exception:
+            lines.append("Credential remaining at snapshot: unknown")
     lines.append("Snapshot only; inference and end-to-end readiness not established.")
     return CommandResult("ok", "PHREX | Runtime diagnostics", "neutral", "\n".join(lines))
