@@ -149,6 +149,8 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     h.add("SYSTEM",("Local inference + authorized read-only project reports. Reports are not saved or sent to the model. " if project_dispatch else "Local inference only; no cloud fallback or tools. ")+("Saved history enabled (plaintext on disk). Use /sessions or /new." if store else "No saved transcript."))
     report_view=History()
     showing_report=False
+    report_kind="project"
+    runtime_rows=()
     runtime_state="not checked" if runtime_dispatch is not None else "disabled"
     gateway_state="checking" if project_dispatch else "disabled"
     startup_result="Startup verification not completed."
@@ -234,8 +236,8 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             frame="Resize terminal to at least 30 x 10."
         else:
             visible=component_view if showing_components else (report_view if showing_report else h)
-            if showing_components:
-                all_rows=compact_rows(component_rows,width)
+            if showing_components or (showing_report and report_kind=="runtime"):
+                all_rows=compact_rows(component_rows if showing_components else runtime_rows,width)
                 count=max(1,height-7)
                 visible.scroll=min(max(0,visible.scroll),max(0,len(all_rows)-count))
                 rows=all_rows[visible.scroll:visible.scroll+count]
@@ -245,10 +247,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 value=literal(value)[:width]
                 return "\x1b["+ROLE_COLORS[role]+"m"+value+"\x1b[0m" if color and role in ROLE_COLORS else value
             lines=[paint("PHREX","PHREX | CHROMA LIVE | "+core.MODEL),
-                   paint("SYSTEM","Session history | "+("Component readiness" if showing_components else ("Unsaved project report" if showing_report else ("Browsing" if h.scroll else "Live")))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
+                   paint("SYSTEM","Session history | "+("Component readiness" if showing_components else (("Unsaved production diagnostics" if report_kind=="runtime" else "Unsaved project report") if showing_report else ("Browsing" if h.scroll else "Live")))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
             lines.extend(paint(role,text) for role,text in rows)
             lines.extend([""]*max(0,height-7-len(rows)))
-            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else ("READY | Project report (unsaved)" if showing_report else ready_label(project_dispatch is not None,gateway_state))
+            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else (("READY | Production diagnostics (unsaved)" if report_kind=="runtime" else "READY | Project report (unsaved)") if showing_report else ready_label(project_dispatch is not None,gateway_state))
             lines.extend([paint("PROCESSING" if busy else readiness_role(project_dispatch is not None,gateway_state),status),
                           paint("YOU","YOU > "+current[-max(1,width-6):]),
                           "Up/Down recall | PgUp/PgDn history | Esc exit"[:width],
@@ -292,7 +294,8 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     busy=False
                 elif kind=="runtime_result":
                     runtime_state={"ok":"last snapshot received","denied":"access denied"}.get(value.status,"unavailable")
-                    report_view.add("PHREX" if value.status=="ok" else "WARNING",value.title+"\n"+value.text)
+                    from standalone_runtime_presentation import diagnostic_rows
+                    runtime_rows=diagnostic_rows(value)
                     busy=False
                 elif kind=="project_result":
                     gateway_state=project_state(value.status)
@@ -315,8 +318,9 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             if ch in ("\x00","\xe0"):
                 scan=msvcrt.getwch()
                 visible=component_view if showing_components else (report_view if showing_report else h)
-                if scan=="I": visible.scroll=max(0,visible.scroll-10) if showing_components else visible.scroll+10
-                elif scan=="Q": visible.scroll=visible.scroll+10 if showing_components else max(0,visible.scroll-10)
+                compact=showing_components or (showing_report and report_kind=="runtime")
+                if scan=="I": visible.scroll=max(0,visible.scroll-10) if compact else visible.scroll+10
+                elif scan=="Q": visible.scroll=visible.scroll+10 if compact else max(0,visible.scroll-10)
                 elif scan=="H" and h.requests:
                     if recalled is None: draft=current; recalled=len(h.requests)
                     recalled=max(0,recalled-1); current=h.requests[recalled]
@@ -342,9 +346,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 showing_components=False
                 component_view.scroll=0
                 if command.lower().split()[0]=="runtime-health":
-                    report_view.clear(); showing_report=True
+                    report_view.clear(); showing_report=True; report_kind="runtime"
+                    runtime_rows=(("PROCESSING","│ Retrieving production snapshot"),)
                     if command.lower()!="runtime-health" or runtime_dispatch is None:
-                        report_view.add("WARNING","Use runtime-health with explicit --runtime-port configuration; no arguments.")
+                        runtime_rows=(("WARNING","│ Use runtime-health with explicit --runtime-port configuration; no arguments."),)
                         continue
                     busy=True; started=monotonic()
                     def runtime_worker():
@@ -352,6 +357,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                         events.put(("runtime_result",read_snapshot(runtime_dispatch)))
                     active=Thread(target=runtime_worker,daemon=True); active.start(); continue
                 if project_dispatch is not None and command.lower().split()[0] in PROJECT:
+                    report_kind="project"
                     report_view.clear()
                     report_view.add("YOU",command)
                     showing_report=True
