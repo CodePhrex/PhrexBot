@@ -1,11 +1,13 @@
 """Explicit service-lifecycle registration for read-only production diagnostics."""
 import re
+from contextlib import ExitStack
+from standalone_runtime_renewal import read_descriptor, monitor
 from gateway_protocol import decode
 from standalone_runtime_credentials import parse_descriptor
 from standalone_runtime_host import make_snapshot
 from standalone_runtime_transport import diagnostic_transport
 
-def register_diagnostics(stack, *, env, model, router, audit, transport=diagnostic_transport, probe=None, clock=None):
+def register_diagnostics(stack, *, env, model, router, audit, transport=diagnostic_transport, probe=None, clock=None, renewal_reader=read_descriptor, renewal_monitor=monitor):
     """Read trusted service configuration only. Fail closed without breaking Slack."""
     if env.get("PHREX_RUNTIME_DIAGNOSTICS_ENABLED") != "true":
         return None
@@ -17,7 +19,12 @@ def register_diagnostics(stack, *, env, model, router, audit, transport=diagnost
         port = int(port_text)
         if not 1024 <= port <= 65535:
             raise ValueError("Invalid diagnostic port")
-        descriptor = decode(raw.encode("utf-8"), 1024)
+        mode = env.get("PHREX_RUNTIME_DIAGNOSTICS_SOURCE", "static")
+        if mode not in ("static", "registry"):
+            raise ValueError("Invalid diagnostic source")
+        if mode == "registry" and raw:
+            raise ValueError("Ambiguous diagnostic descriptor source")
+        descriptor = renewal_reader() if mode == "registry" else decode(raw.encode("utf-8"), 1024)
         options = {} if clock is None else {"clock": clock}
         credential = parse_descriptor(descriptor, **options)
         if probe is None:
@@ -34,7 +41,16 @@ def register_diagnostics(stack, *, env, model, router, audit, transport=diagnost
         # The independent Sentinel worker is not observed by this service.
         snapshot = make_snapshot(model=model, cloud_state=cloud,
                                  sentinel_state=lambda: "unknown", probe=probe)
-        bound = stack.enter_context(transport(credential=credential, snapshot=snapshot, port=port, **options))
+        with ExitStack() as pending:
+            handles = []
+            if mode == "registry":
+                options["host_rotation"] = handles.append
+            bound = pending.enter_context(transport(credential=credential, snapshot=snapshot, port=port, **options))
+            if mode == "registry":
+                if len(handles) != 1:
+                    raise ValueError("Missing rotation controller")
+                pending.enter_context(renewal_monitor(handles[0], descriptor, audit, reader=renewal_reader))
+            stack.enter_context(pending.pop_all())
     except Exception:
         audit.warning("Production diagnostic transport unavailable")
         return None
