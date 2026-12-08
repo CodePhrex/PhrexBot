@@ -151,7 +151,8 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
     showing_report=False
     report_kind="project"
     runtime_rows=()
-    runtime_state="not checked" if runtime_dispatch is not None else "disabled"
+    from standalone_runtime_freshness import RuntimeObservation
+    runtime_observation=RuntimeObservation(enabled=runtime_dispatch is not None)
     gateway_state="checking" if project_dispatch else "disabled"
     startup_result="Startup verification not completed."
     model_state="not probed"
@@ -293,7 +294,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     background_check=False
                     busy=False
                 elif kind=="runtime_result":
-                    runtime_state={"ok":"last snapshot received","denied":"access denied"}.get(value.status,"unavailable")
+                    runtime_observation.record(value.status)
                     from standalone_runtime_presentation import diagnostic_rows
                     runtime_rows=diagnostic_rows(value)
                     busy=False
@@ -384,7 +385,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     result=service_status()
                     component_view.clear()
                     component_rows=tuple((role,"\u2502 "+line) for role,line in status_rows(project_dispatch is not None,gateway_state,store is not None,result.text,model_state,getattr(args,"credential_source","not applicable"),inference_state))
-                    component_rows+=(("SYSTEM","Production gateway: "+runtime_state),)
+                    component_rows+=(("SYSTEM","Production gateway: "+runtime_observation.label()),)
                     component_rows+=(("TELEMETRY","Last verification: "+(last_verified.isoformat(timespec="seconds") if last_verified else "not completed")),)
                     showing_components=True; continue
                 if command.lower().split()[0] in ("help","/help","/history"):
