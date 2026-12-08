@@ -115,6 +115,9 @@ def create_server(registry, dispatcher, *, port=0, audit=None, budget=None, requ
                 return self.reject(500)
             if monotonic()>=self.deadline:
                 return
+            # Reject credentials revoked or expired during command execution.
+            if registry.authenticate(auth[0])!=principal:
+                return self.reject(401)
             self.reply(200,body)
         def do_GET(self):
             self.reject(405)
