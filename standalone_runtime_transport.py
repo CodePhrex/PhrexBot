@@ -21,7 +21,7 @@ def diagnostic_transport(*, credential, snapshot, port=0, clock=time, host_rotat
     rotation=RuntimeRotation(credential, clock=clock)
     registry=rotation.registry
     authorization=Authorization([Grant(credential.principal, Capability.RUNTIME_DIAGNOSTICS)])
-    dispatcher=Dispatcher(authorization, runtime_snapshot=snapshot)
+    dispatcher=Dispatcher(authorization, runtime_snapshot=snapshot, runtime_remaining=rotation.remaining)
     server=create_server(registry, dispatcher, port=port, request_timeout=7)
     worker=Thread(target=server.serve_forever, kwargs={"poll_interval":0.05}, daemon=True)
     started=False
