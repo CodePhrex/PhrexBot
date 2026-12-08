@@ -1,6 +1,7 @@
 import unittest
 from gateway_auth import Credential, credential_digest, new_credential
 from standalone_identity import Principal, Realm
+from standalone_runtime_credentials import AUTHORITY
 from standalone_cli import connected
 from standalone_runtime_transport import diagnostic_transport
 
@@ -9,7 +10,7 @@ class DiagnosticTransportTests(unittest.TestCase):
         self.now=1000
         self.secret=new_credential()
         self.credential=Credential(credential_digest(self.secret),
-                                   Principal(Realm.CLIENT,"diagnostics","test"),1600)
+                                   Principal(Realm.CLIENT,AUTHORITY,"test"),1600)
         self.calls=0
 
     def snapshot(self):
@@ -43,3 +44,11 @@ class DiagnosticTransportTests(unittest.TestCase):
         self.now=-3000
         with self.assertRaises(ValueError):
             with self.transport(): pass
+
+    def test_noncanonical_authority_rejected(self):
+        self.credential=Credential(credential_digest(self.secret),
+                                   Principal(Realm.CLIENT,"diagnostics","test"),1600)
+        with self.assertRaisesRegex(ValueError,"Diagnostic principal required"):
+            with self.transport():
+                self.fail("Noncanonical authority must not start a listener")
+        self.assertEqual(self.calls,0)
