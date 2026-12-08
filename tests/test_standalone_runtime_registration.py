@@ -46,3 +46,52 @@ class RuntimeRegistrationTests(unittest.TestCase):
         with ExitStack() as stack:
             self.assertIsNone(self.register(stack))
         self.assertEqual(self.events,[])
+
+    def test_registry_lifecycle(self):
+        descriptor=json.loads(self.env.pop("PHREX_RUNTIME_DIAGNOSTICS_DESCRIPTOR"))
+        self.env["PHREX_RUNTIME_DIAGNOSTICS_SOURCE"]="registry"
+        handle=object()
+        @contextmanager
+        def transport(**kw):
+            kw["host_rotation"](handle)
+            self.events.append("transport")
+            try:
+                yield kw["port"]
+            finally:
+                self.events.append("transport closed")
+        @contextmanager
+        def monitor(rotation, initial, audit, *, reader):
+            self.assertIs(rotation,handle)
+            self.assertEqual(initial,descriptor)
+            self.events.append("monitor")
+            try:
+                yield
+            finally:
+                self.events.append("monitor closed")
+        with ExitStack() as stack:
+            self.assertEqual(register_diagnostics(stack,env=self.env,model="test",router=None,
+                audit=self.audit,transport=transport,probe=lambda _:None,clock=lambda:1000,
+                renewal_reader=lambda:descriptor,renewal_monitor=monitor),18782)
+        self.assertEqual(self.events,["transport","monitor","monitor closed","transport closed"])
+
+    def test_registry_ambiguous_source_rejected(self):
+        self.env["PHREX_RUNTIME_DIAGNOSTICS_SOURCE"]="registry"
+        with ExitStack() as stack:
+            self.assertIsNone(self.register(stack))
+        self.assertEqual(self.events,[])
+
+    def test_registry_failed_monitor_cleans_up_transport(self):
+        descriptor=json.loads(self.env.pop("PHREX_RUNTIME_DIAGNOSTICS_DESCRIPTOR"))
+        self.env["PHREX_RUNTIME_DIAGNOSTICS_SOURCE"]="registry"
+        @contextmanager
+        def transport(**kw):
+            kw["host_rotation"](object())
+            try:
+                yield kw["port"]
+            finally:
+                self.events.append("closed")
+        with ExitStack() as stack:
+            self.assertIsNone(register_diagnostics(stack,env=self.env,model="test",router=None,
+                audit=self.audit,transport=transport,probe=lambda _:None,clock=lambda:1000,
+                renewal_reader=lambda:descriptor,renewal_monitor=Mock(side_effect=OSError)))
+            self.assertEqual(self.events,["closed"])
