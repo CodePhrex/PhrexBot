@@ -12,7 +12,7 @@ from standalone_commands import CommandResult
 from project_reports import project_report
 
 class Dispatcher:
-    def __init__(self, authorization, *, connected=False, repos=None, token=None, fetch=None, runtime_snapshot=None):
+    def __init__(self, authorization, *, connected=False, repos=None, token=None, fetch=None, runtime_snapshot=None, runtime_remaining=None):
         if type(authorization) is not Authorization or type(connected) is not bool:
             raise ValueError("Invalid dispatch policy")
         if connected:
@@ -27,6 +27,9 @@ class Dispatcher:
                     raise ValueError("Invalid project repository")
         if runtime_snapshot is not None and not callable(runtime_snapshot):
             raise ValueError("Invalid runtime snapshot adapter")
+        if runtime_remaining is not None and not callable(runtime_remaining):
+            raise ValueError("Invalid runtime expiry adapter")
+        self._runtime_remaining=runtime_remaining
         self._runtime_snapshot=runtime_snapshot
         self._authorization=authorization
         self._connected=connected
@@ -47,7 +50,7 @@ class Dispatcher:
         if spec.connected and not self._connected:
             return CommandResult("unavailable","PHREX | Offline","warning","This command requires connected mode.")
         if spec.action=="runtime-health":
-            return runtime_health(self._runtime_snapshot)
+            return runtime_health(self._runtime_snapshot, remaining=self._runtime_remaining)
         if spec.action in ("help","capabilities"):
             entries=tuple(e for e in available(self._authorization,principal,connected=self._connected)
                           if e.action!="runtime-health" or self._runtime_snapshot is not None)
