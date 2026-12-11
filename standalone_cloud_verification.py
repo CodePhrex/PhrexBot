@@ -6,8 +6,11 @@ Uses the existing authorized, quota-controlled provider adapter.
 from dataclasses import dataclass
 from time import monotonic
 from threading import Lock
+from adaptive_routing import ProviderChain
 
 PROBE_PROMPT = "hello"
+MAX_PROBE_RESPONSE = 12000
+OBSERVATION_BUDGET_SECONDS = 45
 
 @dataclass(frozen=True)
 class CloudObservation:
@@ -31,15 +34,23 @@ class CloudVerifier:
         try:
             started=self._clock()
             try:
-                answer=self._cloud.answer(PROBE_PROMPT, user_id=user_id,
+                # A diagnostic probes one configured adapter, not a fallback chain.
+                cloud=self._cloud
+                if isinstance(cloud, ProviderChain):
+                    if not cloud.engines:
+                        return CloudObservation("not configured")
+                    cloud=cloud.engines[0][1]
+                answer=cloud.answer(PROBE_PROMPT, user_id=user_id,
                     team_id=team_id, expected_team=expected_team,
                     administrators=administrators, public_approved=True)
-                if not isinstance(answer,str) or not answer.strip():
+                if not isinstance(answer,str) or not answer.strip() or len(answer)>MAX_PROBE_RESPONSE:
                     raise ValueError("Empty cloud response")
                 state="inference verified"
             except Exception:
                 state="inference unverified"
             elapsed=max(0,int((self._clock()-started)*1000))
+            if elapsed > OBSERVATION_BUDGET_SECONDS*1000:
+                state="inference unverified"
             return CloudObservation(state,elapsed)
         finally:
             self._lock.release()
