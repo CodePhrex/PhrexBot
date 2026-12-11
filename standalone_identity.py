@@ -16,6 +16,7 @@ class Capability(str, Enum):
     CATALOG = "catalog.read"
     PROJECT = "project.read"
     RUNTIME_DIAGNOSTICS = "runtime.diagnostics.read"
+    CLOUD_VERIFY = "cloud.inference.verify"
 
 @dataclass(frozen=True)
 class Principal:
