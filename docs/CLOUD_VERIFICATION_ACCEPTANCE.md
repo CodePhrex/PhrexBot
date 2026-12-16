@@ -26,3 +26,7 @@ The static endpoint now uses a nondecreasing effective clock anchored to wall ti
 
 
 Generation-bound gateway admission now captures the authenticated cloud credential generation under the rotation lock. Cloud commands require that internal generation, and job result publication/retrieval is restricted to it. New credentials cannot read old observations; in-flight work admitted before a rotation may still finish externally, but its stale result is discarded. The static service registration still exposes no replacement channel. Renewal remains an independently authorized host management design, not a client command.
+
+## Host-only renewal confirmation (source contract)
+
+The unregistered renewal manager requires a host-authenticated local principal from the distinct cloud-credential-admin authority. Explicit renewal and terminal revocation grants are independent; client, Slack, diagnostics and ordinary local identities do not qualify. One proposed descriptor may be confirmed by the same authorized administrator within 60 monotonic seconds, provided the generation and expiry are still valid. This is explicit confirmation, not MFA or dual-person approval. Proposal IDs are not credentials. Replays, stale generations and expired approvals fail closed, and revocation clears pending proposals. Audits emit fixed event names, never identities, proposal IDs or descriptors. The trusted host must separately authenticate the administrator and supply the policy. No service, CLI, network, Windows credential or production management integration is included.

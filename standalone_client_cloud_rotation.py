@@ -101,20 +101,32 @@ class CloudRotation:
                 return None
             return CloudAdmission(principal, generation)
 
-    def replace(self, descriptor):
-        """Trusted host only: atomically revoke prior digest and accept fresh extension."""
+    def _validate_replacement(self, descriptor, expected_generation):
+        if self._status().state not in ("active","expiring"):
+            raise RuntimeError("Cloud credential lifecycle inactive")
+        if expected_generation is not None and not self.is_current(expected_generation):
+            raise RuntimeError("Cloud credential generation changed")
+        if self._generation >= MAX_RENEWALS:
+            raise RuntimeError("Cloud credential renewal limit reached")
+        record = parse_descriptor(descriptor, clock=self._clock)
+        if record.principal != self._principal:
+            raise ValueError("Cloud principal cannot change")
+        if record.digest in self._seen:
+            raise ValueError("Fresh cloud credential required")
+        if record.expires_at <= self._current.expires_at:
+            raise ValueError("Renewal must extend cloud expiry")
+        return record
+
+    def preview_replacement(self, descriptor):
+        """Validate without mutation; return an internal generation for confirmation."""
         with self._lock:
-            if self._status().state not in ("active","expiring"):
-                raise RuntimeError("Cloud credential lifecycle inactive")
-            if self._generation >= MAX_RENEWALS:
-                raise RuntimeError("Cloud credential renewal limit reached")
-            record = parse_descriptor(descriptor, clock=self._clock)
-            if record.principal != self._principal:
-                raise ValueError("Cloud principal cannot change")
-            if record.digest in self._seen:
-                raise ValueError("Fresh cloud credential required")
-            if record.expires_at <= self._current.expires_at:
-                raise ValueError("Renewal must extend cloud expiry")
+            self._validate_replacement(descriptor, None)
+            return self._generation
+
+    def replace(self, descriptor, *, expected_generation=None):
+        """Trusted host only: validate and replace under the same lock."""
+        with self._lock:
+            record = self._validate_replacement(descriptor, expected_generation)
             # Retain old access only until the validated replacement is ready.
             self.registry.replace([record])
             self._current = record
