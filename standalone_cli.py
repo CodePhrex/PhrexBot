@@ -72,6 +72,7 @@ def main(argv=None):
     mode.add_argument("--project-session",action="store_true",help="Explicitly authorize read-only GitHub project reports")
     mode.add_argument("--neural",action="store_true",help="Explicit local Neural Core session; no private memory or tools")
     parser.add_argument("--runtime-port",type=int,help="Opt in to independent production diagnostics on a loopback port")
+    parser.add_argument("--cloud-port",type=int,help="Opt in to independent cloud verification on a separate loopback port")
     parser.add_argument("--live-projects",action="store_true",help="Opt in to read-only project reports within local live inference")
     parser.add_argument("--project",action="append",default=[],help="Approved project alias; repeat to select multiple")
     parser.add_argument("--tokens",type=int,choices=range(32,513),metavar="32-512",default=None)
@@ -87,7 +88,7 @@ def main(argv=None):
     parser.add_argument("command",nargs="*")
     args=parser.parse_args(argv)
     if args.forget_token:
-        if args.command or args.project or args.port is not None or args.runtime_port is not None or args.session or args.project_session or args.neural or args.live or args.live_projects or args.save_history or args.json or args.tokens is not None or args.keep_alive is not None:
+        if args.command or args.project or args.port is not None or args.runtime_port is not None or args.cloud_port is not None or args.session or args.project_session or args.neural or args.live or args.live_projects or args.save_history or args.json or args.tokens is not None or args.keep_alive is not None:
             parser.error("--forget-token must be used alone")
         if not sys.stdin.isatty(): parser.error("Credential management requires an interactive console")
         from standalone_credentials import forget
@@ -101,6 +102,11 @@ def main(argv=None):
         parser.error("Credential options require project routing")
     if args.runtime_port is not None and (not args.neural or not args.live or not 1024<=args.runtime_port<=65535):
         parser.error("--runtime-port requires --neural --live and a port from 1024 to 65535")
+    if args.cloud_port is not None:
+        if not args.neural or not args.live or not 1024<=args.cloud_port<=65535:
+            parser.error("--cloud-port requires --neural --live and a port from 1024 to 65535")
+        if args.cloud_port==args.runtime_port:
+            parser.error("--cloud-port must differ from --runtime-port")
     args.credential_source="not applicable"
     if args.live_projects and not (args.live and args.neural):
         parser.error("--live-projects requires --neural --live")
@@ -149,6 +155,13 @@ def main(argv=None):
                 from standalone_runtime_client import RuntimeClient
                 from standalone_runtime_credentials import load as load_runtime
                 runtime_dispatch=RuntimeClient(args.runtime_port,load_runtime,connected)
+            live_options={}
+            if runtime_dispatch is not None:
+                live_options["runtime_dispatch"]=runtime_dispatch
+            if args.cloud_port is not None:
+                from standalone_client_cloud_client import CloudClient
+                from standalone_client_cloud_credentials import load as load_cloud
+                live_options["cloud_dispatch"]=CloudClient(args.cloud_port,load_cloud,connected)
             if args.live_projects:
                 try:
                     from standalone_reconnect import ProjectConnection
@@ -158,11 +171,11 @@ def main(argv=None):
                     with ProjectConnection(args.project,github_token,local_session,connected,reload_token=reload_token) as connection:
                         github_token=None
                         return run_live(args,neural_core,natural_prompt,neural_command,
-                            project_dispatch=connection, **({"runtime_dispatch":runtime_dispatch} if runtime_dispatch is not None else {}))
+                            project_dispatch=connection, **live_options)
                 except (OSError,ValueError):
                     print("Project session unavailable.",file=sys.stderr)
                     return 2
-            return run_live(args,neural_core,natural_prompt,neural_command,**({"runtime_dispatch":runtime_dispatch} if runtime_dispatch is not None else {}))
+            return run_live(args,neural_core,natural_prompt,neural_command,**live_options)
         return run_neural_terminal(args)
     try:
         with local_session(projects=args.project,github_token=github_token) if (args.session or args.project_session) else nullcontext(None) as session:
