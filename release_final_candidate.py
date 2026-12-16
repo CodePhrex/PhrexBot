@@ -118,6 +118,7 @@ def package(archive, installer, report, output, commit, *, installer_sha=INSTALL
     acceptance = json.loads(report_bytes)
     expected = {"commit": commit, "python": PYTHON_VERSION,
                 "offline_dependencies": "passed", "offline_cli": "passed",
+                "offline_dashboard": "passed",
                 "source_archive_sha256": evidence("archive", Path(archive).read_bytes())["sha256"],
                 "live_service": "not_tested", "live_providers": "not_tested",
                 "sentinel_worker": "not_activated"}
@@ -129,7 +130,7 @@ def package(archive, installer, report, output, commit, *, installer_sha=INSTALL
         "ci-acceptance.json": report_bytes,
         "REVIEW_ONLY.txt": (
             "PHREX final Windows x64 review candidate; not a production installer.\n"
-            "Offline dependency and CLI checks passed in isolated CI.\n"
+            "Offline dependency, CLI and synthetic dashboard checks passed in isolated CI.\n"
             "Python installer is a hash-verified component, not executed in CI.\n"
             "No live service configuration, credentials or activation authorization included.\n"
             "See docs/SENTINEL_FINAL_ACCEPTANCE.md in the nested source archive.\n"

@@ -18,9 +18,11 @@ DOCS = (
     "docs/CLOUD_HOST_MANAGEMENT_DESIGN.md", "deploy/windows/README.md",
     "docs/SENTINEL_FINAL_ACCEPTANCE.md",
 )
+DASHBOARD_ASSETS = frozenset(("sentinel_ui/sentinel.html", "sentinel_ui/sentinel.js",
+                              "sentinel_ui/sentinel.css"))
 REQUIRED = {"requirements.txt", "bot.py", "service_entry.py", "runtime_paths.py",
             "service_config.py", "runtime_lock.py", "runtime_launcher.py",
-            *SERVICE_MODULES, *CLIENT_MODULES}
+            *SERVICE_MODULES, *CLIENT_MODULES, *DASHBOARD_ASSETS}
 MANIFEST = "manifest.json"
 APP_SOURCE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\.py")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -31,7 +33,8 @@ def _git(root, *args):
 
 
 def _selected(source):
-    return source in DOCS or source == "requirements.txt" or bool(APP_SOURCE.fullmatch(source))
+    return (source in DOCS or source in DASHBOARD_ASSETS or source == "requirements.txt"
+            or bool(APP_SOURCE.fullmatch(source)))
 
 
 def _target(source):

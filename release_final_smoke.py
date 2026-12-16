@@ -35,8 +35,11 @@ def main():
         result = json.loads(run.stdout)
         if result.get("status") != "ok" or not result.get("text"):
             raise ValueError("Extracted CLI catalog smoke failed")
+    subprocess.run([sys.executable, "-B", str(app / "release_final_dashboard_smoke.py")],
+                   cwd=app, env=env, timeout=30, check=True)
     report = {"commit": a.commit, "python": platform.python_version(),
               "offline_dependencies": "passed", "offline_cli": "passed",
+              "offline_dashboard": "passed",
               "source_archive_sha256": hashlib.sha256(Path(a.archive).read_bytes()).hexdigest(),
               "live_service": "not_tested", "live_providers": "not_tested",
               "sentinel_worker": "not_activated"}

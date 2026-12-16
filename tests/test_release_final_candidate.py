@@ -20,6 +20,8 @@ class FinalCandidateTests(IntegratedCandidateTests):
         target = self.out.parent / "stage"
         stage(self.out, target, self.manifest["commit"], pin=self.pin)
         self.assertTrue((target / "extracted/app/requirements.txt").is_file())
+        for asset in ("sentinel.html", "sentinel.js", "sentinel.css"):
+            self.assertTrue((target / "extracted/app/sentinel_ui" / asset).is_file())
         installer = self.out.parent / "python.exe"
         installer.write_bytes(b"fixture only")
         digest = hashlib.sha256(installer.read_bytes()).hexdigest()
@@ -27,6 +29,7 @@ class FinalCandidateTests(IntegratedCandidateTests):
         report.write_text(json.dumps({
             "commit": self.manifest["commit"], "python": PYTHON_VERSION,
             "offline_dependencies": "passed", "offline_cli": "passed",
+            "offline_dashboard": "passed",
             "source_archive_sha256": hashlib.sha256(self.out.read_bytes()).hexdigest(),
             "live_service": "not_tested", "live_providers": "not_tested",
             "sentinel_worker": "not_activated",
