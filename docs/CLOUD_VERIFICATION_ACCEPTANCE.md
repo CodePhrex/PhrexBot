@@ -23,3 +23,6 @@ Static descriptors expire after at most one hour and do not renew automatically.
 ## Credential lifecycle (source level)
 
 The static endpoint now uses a nondecreasing effective clock anchored to wall time and monotonic elapsed time, and a service-owned expiration monitor emits state transitions only. A host-only in-memory renewal controller enforces exact principal continuity, fresh digest, bounded replay history, expiry extension, valid lifetime and terminal revocation. Generation leases are internal, not authentication credentials. The replacement API is not exposed to service configuration or network requests: live renewal requires an independently authorized management channel and generation-bound admission/results. An expired or revoked controller cannot be silently renewed. Static service configuration remains static.
+
+
+Generation-bound gateway admission now captures the authenticated cloud credential generation under the rotation lock. Cloud commands require that internal generation, and job result publication/retrieval is restricted to it. New credentials cannot read old observations; in-flight work admitted before a rotation may still finish externally, but its stale result is discarded. The static service registration still exposes no replacement channel. Renewal remains an independently authorized host management design, not a client command.

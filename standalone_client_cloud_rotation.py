@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from threading import RLock
 from time import time, monotonic
 from gateway_auth import Credential, CredentialRegistry
-from standalone_identity import Authorization, Grant, Capability
+from standalone_identity import Authorization, Grant, Capability, Principal
 from standalone_client_cloud_policy import require_client_probe
 from standalone_client_cloud_credentials import parse_descriptor
 
@@ -35,6 +35,12 @@ class _GuardedClock:
 class CloudCredentialStatus:
     state: str
     remaining_seconds: int
+    generation: int
+
+
+@dataclass(frozen=True)
+class CloudAdmission:
+    principal: Principal
     generation: int
 
 
@@ -83,6 +89,17 @@ class CloudRotation:
     def is_current(self, generation):
         with self._lock:
             return type(generation) is int and generation == self.lease()
+
+    def authenticate(self, authorization_header):
+        """Authenticate the bearer and capture its generation under one host lock."""
+        with self._lock:
+            generation = self.lease()
+            if generation is None:
+                return None
+            principal = self.registry.authenticate(authorization_header)
+            if principal != self._principal or not self.is_current(generation):
+                return None
+            return CloudAdmission(principal, generation)
 
     def replace(self, descriptor):
         """Trusted host only: atomically revoke prior digest and accept fresh extension."""
