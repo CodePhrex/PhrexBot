@@ -26,7 +26,7 @@ def help_text(command="help", *, live=False, projects=False, saved=False):
         lines.append("Project routing: "+("enabled; credential readiness not guaranteed" if projects else "disabled; use --live-projects"))
         lines.append("Saved conversations: "+("enabled" if saved else "disabled; use --save-history"))
         lines.append("LIVE: "+", ".join(SESSION)+"; saved operations require --save-history.")
-        lines.append("Neural Cloud: /cloud status (read-only snapshot); /cloud help for scope.")
+        lines.append("Neural Cloud: /cloud status (read-only); /cloud verify, /cloud result (separate --cloud-port); /cloud help.")
         lines.append("Up/Down recall | PgUp/PgDn browse | Tab complete | Esc exit")
     if not term:
         lines.extend(f"{name} ({len(rows)})" for name,rows in GROUPS)
