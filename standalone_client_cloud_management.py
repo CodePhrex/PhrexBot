@@ -42,6 +42,7 @@ class CloudRenewalManager:
         self._clock = clock
         self._last = self._read_clock()
         self._pending = None
+        self._closed = False
         self._lock = RLock()
 
     def _read_clock(self):
@@ -57,7 +58,12 @@ class CloudRenewalManager:
             _LOG.warning("cloud_management_denied")
             raise PermissionError("Cloud credential management not authorized")
 
+    def _require_open(self):
+        if self._closed:
+            raise RuntimeError("Cloud management controller closed")
+
     def _prune(self):
+        self._require_open()
         now = self._read_clock()
         if now < self._last:
             self._pending = None
@@ -126,14 +132,30 @@ class CloudRenewalManager:
                            (Capability.HOST_CLOUD_RENEW, Capability.HOST_CLOUD_REVOKE))):
             _LOG.warning("cloud_management_denied")
             raise PermissionError("Cloud credential management not authorized")
-        return _HostSession(self, principal)
+        with self._lock:
+            self._require_open()
+            return _HostSession(self, principal)
 
     def revoke(self, principal):
         self._require(principal, Capability.HOST_CLOUD_REVOKE)
         with self._lock:
+            self._require_open()
             self._pending = None
             self._rotation.revoke()
             _LOG.info("cloud_credential_revoked")
+
+
+    def close(self):
+        """Invalidate all management sessions; does not reactivate/revoke data access.
+
+        The host owns the separate rotation lifecycle. A policy change requires
+        closing this manager before constructing one with a new trusted policy.
+        """
+        with self._lock:
+            if not self._closed:
+                self._closed = True
+                self._pending = None
+                _LOG.info("cloud_management_closed")
 
 
 class _HostSession:
@@ -197,3 +219,11 @@ class _HostSession:
                 if self._identifier is not None:
                     identifier, self._identifier = self._identifier, None
                     self._manager.cancel(self._principal, identifier)
+
+    def __enter__(self):
+        with self._lock:
+            self._require_open()
+            return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.close()
