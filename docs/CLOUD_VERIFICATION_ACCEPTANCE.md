@@ -1,0 +1,21 @@
+# Standalone Neural Cloud verification acceptance
+
+Source-level scope: independent cloud credential authority, fixed public probe, separate loopback port, asynchronous start/result, compact unsaved CHROMA presentation, service lifecycle opt-in. This is not a deployment authorization or a claim of live inference.
+
+## Read-only release preflight
+
+- Compare the reviewed release and package manifests, verify provenance, hashes, least-privilege filesystem ACLs and the existing exclusive Windows service identity.
+- Service package and standalone client package must each include the modules listed by `standalone_client_cloud_preflight`. The Windows service deployment inventory lists cloud service modules even when disabled because the service imports cloud support.
+- The static configuration assessment uses the same validation as the host registration; it returns only a state and remaining credential seconds. It does not read a credential store, return raw credentials or descriptors, start listeners, or call a provider.
+- A valid configuration is not a verified service, provider entitlement, or inference result. File presence is not integrity or ACL verification.
+
+## Acceptance gates (authorized environment only)
+
+1. Review the package, service identity, ACLs, exclusive activation and recovery plan; confirm separate authorization for any actual host change.
+2. Confirm static cloud settings are explicitly enabled and valid, an approved quota-controlled provider is configured, and the credential is independent of project, Slack and diagnostic identities.
+3. Verify service startup and shutdown without automatic inference. Invalid or expired client credentials and out-of-scope commands must fail closed. Existing Slack and runtime diagnostics must remain functional.
+4. Obtain an explicit authorized single-probe request; observe a provider name, verification outcome and bounded elapsed time. Check the quota and cooldown policy. Do not claim readiness from configuration or from a simulated result.
+5. Verify expiry rejects requests and results, and that shutdown closes the endpoint and discards observations. An already admitted remote request is not forcibly canceled.
+6. Record results and rollback compatibility; do not infer production acceptance from CI alone.
+
+Static descriptors expire after at most one hour and do not renew automatically. Registry-backed diagnostic credentials and cloud descriptors must be independently administered; duplicate static digest detection does not prove that a registry-backed credential is different. No registry configuration, credential provisioning, production operation or acceptance has been performed by this source change.
