@@ -20,6 +20,8 @@ COMMANDS=MappingProxyType({
     "help":spec("help",Capability.CATALOG),
     "capabilities":spec("capabilities",Capability.CATALOG),
     "runtime-health":spec("runtime-health",Capability.RUNTIME_DIAGNOSTICS),
+    "cloud-verify":spec("cloud-verify",Capability.CLIENT_CLOUD_VERIFY),
+    "cloud-result":spec("cloud-result",Capability.CLIENT_CLOUD_VERIFY),
     **{name:spec(name,Capability.PROJECT,True,1) for name in
        ("status","builds","progress","digest","alerts","approvals","security")},
 })
