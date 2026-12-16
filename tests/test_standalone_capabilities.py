@@ -8,9 +8,11 @@ class StandaloneCapabilityTests(unittest.TestCase):
         self.assertEqual(resolve("STATUS Alpha")[1],("alpha",))
         for cmd in ("status *","status ../x","status ..","status a b","tasks","teach DNS","help extra","status\n","x"*257,None):
             self.assertIsNone(resolve(cmd))
-        self.assertEqual(set(COMMANDS), {"help", "capabilities", "status", "builds", "progress", "digest", "alerts", "approvals", "security", "runtime-health"})
+        self.assertEqual(set(COMMANDS), {"help", "capabilities", "status", "builds", "progress", "digest", "alerts", "approvals", "security", "runtime-health", "cloud-verify", "cloud-result"})
         self.assertEqual(resolve("runtime-health")[0].capability, Capability.RUNTIME_DIAGNOSTICS)
         self.assertIsNone(resolve("runtime-health extra"))
+        self.assertEqual(resolve("cloud-verify")[0].capability, Capability.CLIENT_CLOUD_VERIFY)
+        self.assertIsNone(resolve("cloud-verify hello"))
         with self.assertRaises(TypeError):
             COMMANDS["new"]=None
 
