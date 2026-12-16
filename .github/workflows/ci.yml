@@ -28,3 +28,34 @@ jobs:
           path: phrex-app-source-candidate.zip
           if-no-files-found: error
           retention-days: 14
+      - name: Select Windows Python 3.13 runtime
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: 'x64'
+      - name: Resolve binary-only Windows runtime dependencies
+        if: runner.os == 'Windows'
+        run: |
+          python -m pip download --only-binary=:all: -r requirements.txt --dest runtime-candidate/wheels
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python release_wheelhouse.py --wheelhouse runtime-candidate/wheels --requirements requirements.txt --output runtime-candidate --commit "$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Validate offline Python 3.13 runtime and regression suite
+        if: runner.os == 'Windows'
+        run: |
+          python -m venv .candidate-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.candidate-runtime\Scripts\python.exe -m pip install --no-index --find-links runtime-candidate/wheels --require-hashes -r runtime-candidate/requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.candidate-runtime\Scripts\python.exe -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.candidate-runtime\Scripts\python.exe -m unittest discover -s tests
+      - name: Upload review-only Windows runtime dependency candidate
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phrex-windows-python313-runtime-candidate-${{ github.sha }}
+          path: runtime-candidate/
+          if-no-files-found: error
+          retention-days: 14
