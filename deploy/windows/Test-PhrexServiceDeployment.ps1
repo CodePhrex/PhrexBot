@@ -9,6 +9,8 @@ $cloudRequired = @(
  'app\standalone_client_cloud_registration.py',
  'app\standalone_client_cloud_config.py',
  'app\standalone_client_cloud_preflight.py',
+ 'app\standalone_client_cloud_rotation.py',
+ 'app\standalone_client_cloud_lifecycle.py',
  'app\standalone_client_cloud_transport.py',
  'app\standalone_client_cloud_job.py',
  'app\standalone_client_cloud_policy.py',
