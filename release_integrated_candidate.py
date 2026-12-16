@@ -35,9 +35,10 @@ def _runtime(root, commit, requirements_hash):
             or str(manifest.get("machine")).lower() not in ("amd64", "x86_64")
             or not re.fullmatch(r"3\.13\.[0-9]+", str(manifest.get("python")))
             or manifest.get("installation_authorized") is not False
-            or manifest.get("production_ready") is not False
-            or manifest.get("input_requirements_sha256") != requirements_hash):
+            or manifest.get("production_ready") is not False):
         raise ValueError("Runtime provenance or platform mismatch")
+    if manifest.get("input_requirements_sha256") != requirements_hash:
+        raise ValueError("Runtime requirements digest differs from committed source bytes")
     wheels = root / "wheels"
     if not wheels.is_dir() or wheels.is_symlink():
         raise ValueError("Regular wheelhouse directory required")

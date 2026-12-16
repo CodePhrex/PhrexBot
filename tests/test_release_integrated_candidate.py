@@ -70,3 +70,11 @@ class IntegratedCandidateTests(unittest.TestCase):
         (self.wrapper/"WinSW-x64.exe").write_bytes(b"fixture wrappez")
         with self.assertRaises(ValueError):
             self.assemble()
+
+    def test_requirements_digest_mismatch_rejected(self):
+        path = self.runtime/"wheel-manifest.json"
+        m = json.loads(path.read_text(encoding="utf-8"))
+        m["input_requirements_sha256"] = "0"*64
+        path.write_text(json.dumps(m), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "requirements digest"):
+            self.assemble()

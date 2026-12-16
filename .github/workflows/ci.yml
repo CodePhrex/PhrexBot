@@ -37,9 +37,11 @@ jobs:
       - name: Resolve binary-only Windows runtime dependencies
         if: runner.os == 'Windows'
         run: |
-          python -m pip download --only-binary=:all: -r requirements.txt --dest runtime-candidate/wheels
+          python -c "from release_wheelhouse import materialize_requirements; import os; materialize_requirements('.phrex-runtime-requirements.txt', os.environ['GITHUB_SHA'])"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python release_wheelhouse.py --wheelhouse runtime-candidate/wheels --requirements requirements.txt --output runtime-candidate --commit "$env:GITHUB_SHA"
+          python -m pip download --only-binary=:all: -r .phrex-runtime-requirements.txt --dest runtime-candidate/wheels
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python release_wheelhouse.py --wheelhouse runtime-candidate/wheels --requirements .phrex-runtime-requirements.txt --output runtime-candidate --commit "$env:GITHUB_SHA"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Validate offline Python 3.13 runtime and regression suite
         if: runner.os == 'Windows'
