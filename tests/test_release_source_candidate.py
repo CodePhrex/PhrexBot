@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import zipfile
 
-from release_source_candidate import build_candidate, verify_candidate, REQUIRED, DOCS, MANIFEST
+from release_source_candidate import build_candidate, verify_candidate, REQUIRED, DOCS, MANIFEST, DASHBOARD_ASSETS
 
 
 class SourceCandidateTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class SourceCandidateTests(unittest.TestCase):
         self.git("init", "-q")
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "user.name", "Fixture")
-        for name in sorted(REQUIRED | set(DOCS) | {"extra_module.py", ".env", "state.db", "wrapper.exe"}):
+        for name in sorted(REQUIRED | set(DOCS) | {"extra_module.py", ".env", "state.db", "wrapper.exe", "sentinel_ui/private.txt"}):
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(("fixture " + name).encode())
@@ -41,6 +41,9 @@ class SourceCandidateTests(unittest.TestCase):
         with zipfile.ZipFile(one) as z:
             self.assertEqual(z.read("app/bot.py"), b"fixture bot.py")
             self.assertIn("app/extra_module.py", z.namelist())
+            for name in DASHBOARD_ASSETS:
+                self.assertEqual(z.read("app/" + name), ("fixture " + name).encode())
+            self.assertNotIn("app/sentinel_ui/private.txt", z.namelist())
             for excluded in (".env", "state.db", "wrapper.exe", "untracked.py"):
                 self.assertNotIn("app/" + excluded, z.namelist())
 
@@ -51,6 +54,13 @@ class SourceCandidateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_candidate(self.repo, out)
         self.assertFalse(out.exists())
+
+    def test_missing_dashboard_asset_fails(self):
+        self.git("rm", "-q", "sentinel_ui/sentinel.js")
+        self.git("commit", "-qm", "remove dashboard asset")
+        with self.assertRaises(ValueError):
+            build_candidate(self.repo, self.root / "incomplete-dashboard.zip")
+        self.assertFalse((self.root / "incomplete-dashboard.zip").exists())
 
     def test_hash_and_commit_check(self):
         out = self.root / "candidate.zip"

@@ -5,7 +5,7 @@ One candidate, one integrated acceptance cycle. Freeze unrelated features until 
 ## Stage 1 — isolated CI (required)
 - Same Git commit throughout source, Windows x64 wheel lock, wrapper and final candidate.
 - Exact Python 3.13.17; fresh offline environment using hash-locked binary wheels.
-- Full Ubuntu/Windows regression suite, plus packaged Python syntax and standalone catalog checks.
+- Full Ubuntu/Windows regression suite, plus packaged Python syntax, standalone catalog, and synthetic loopback Sentinel dashboard checks. Three allowlisted dashboard assets must be present; only a temporary read-only incident fixture is served, never production data or a repair worker.
 - Official Python installer SHA-256 from https://www.python.org/downloads/release/python-31317/; the installer and WinSW binary are review components, not executed.
 - Final manifest and CI acceptance report identify the same staging archive. Successful CI is not live readiness.
 
