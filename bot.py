@@ -145,6 +145,11 @@ def main(shutdown_requested=None):
             from provider_presentation import circuit_provider_payload
             respond(**circuit_provider_payload(result))
             return
+        if question.strip().lower().split()[:2] == ["health", "cloud"]:
+            ack()
+            cloud_worker.handle(" ".join(question.lower().split()), user=body.get("user_id"),
+                                team=body.get("team_id"), respond=respond)
+            return
         if question.strip().lower() in ("health inference", "health inference result"):
             ack()
             from diagnostic_worker import handle
@@ -201,6 +206,12 @@ def main(shutdown_requested=None):
     model = os.getenv("PHREX_OLLAMA_MODEL", "").strip()
     administrators = {u.strip() for u in os.getenv("PHREX_ADMIN_USERS", "").split(",") if u.strip() and u.strip() != "*"}
     router = NaturalRouter(model, team, administrators, repos, token, report) if model and administrators else None
+    from cloud_diagnostic_worker import CloudDiagnosticWorker
+    from standalone_cloud_verification import CloudVerifier
+    cloud_users = {u.strip() for u in os.getenv("PHREX_CLOUD_VERIFY_USERS", "").split(",")
+                   if u.strip() and u.strip() != "*"}
+    cloud_worker = CloudDiagnosticWorker(CloudVerifier(getattr(router, "cloud", None)),
+        expected_team=team, administrators=administrators, allowed_users=cloud_users)
     from app_home import register_home
     register_home(app, team, users, administrators)
     if model and administrators:
