@@ -14,7 +14,7 @@ from standalone_chroma import clock_label, relative_timestamp, role_line, ROLE_C
 from standalone_conversation import Conversation
 from standalone_telemetry import InferenceStats
 from standalone_catalog import help_text, completions, PROJECT
-from standalone_cloud_presentation import cloud_action, cloud_notice, cloud_status_rows, cloud_snapshot_worker
+from standalone_cloud_presentation import cloud_action, cloud_notice, cloud_status_rows, cloud_snapshot_worker, cloud_verification_rows, cloud_verification_worker
 from standalone_capabilities import resolve
 from standalone_service_status import service_status
 from standalone_session_status import ready_label, project_state, session_status, verification_worker, readiness_role, status_rows, inference_probe, compact_rows
@@ -117,7 +117,7 @@ def project_worker(command, dispatch, events):
     finally:
         events.put(("project_finished",None))
 
-def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=None, runtime_dispatch=None):
+def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=None, runtime_dispatch=None, cloud_dispatch=None):
     if os.name!="nt" or not sys.stdin.isatty() or not sys.stdout.isatty():
         print("Live view requires an interactive Windows console.",file=sys.stderr)
         return 2
@@ -298,6 +298,9 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     runtime_observation.record(value.status)
                     runtime_rows=cloud_status_rows(value)
                     busy=False
+                elif kind=="cloud_verification_result":
+                    runtime_rows=cloud_verification_rows(value)
+                    busy=False
                 elif kind=="runtime_result":
                     runtime_observation.record(value.status)
                     from standalone_runtime_presentation import diagnostic_rows
@@ -354,12 +357,17 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 cloud=cloud_action(command)
                 if cloud is not None:
                     report_view.clear(); showing_report=True; report_kind="cloud"
-                    runtime_rows=cloud_notice(cloud,connected=runtime_dispatch is not None)
+                    runtime_rows=cloud_notice(cloud,connected=runtime_dispatch is not None,
+                                              verification_connected=cloud_dispatch is not None)
                     if runtime_rows is not None:
                         continue
-                    runtime_rows=(("PROCESSING","│ Retrieving Neural Cloud configuration snapshot"),)
                     busy=True; started=monotonic()
-                    active=Thread(target=cloud_snapshot_worker,args=(runtime_dispatch,events),daemon=True)
+                    if cloud=="status":
+                        runtime_rows=(("PROCESSING","│ Retrieving Neural Cloud configuration snapshot"),)
+                        active=Thread(target=cloud_snapshot_worker,args=(runtime_dispatch,events),daemon=True)
+                    else:
+                        runtime_rows=(("PROCESSING","│ Requesting independent cloud gateway"),)
+                        active=Thread(target=cloud_verification_worker,args=(cloud_dispatch,cloud,events),daemon=True)
                     active.start(); continue
                 if command.lower().split()[0]=="runtime-health":
                     report_view.clear(); showing_report=True; report_kind="runtime"
@@ -401,10 +409,11 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     component_view.clear()
                     component_rows=tuple((role,"\u2502 "+line) for role,line in status_rows(project_dispatch is not None,gateway_state,store is not None,result.text,model_state,getattr(args,"credential_source","not applicable"),inference_state))
                     component_rows+=(("SYSTEM","Production gateway: "+runtime_observation.label()),)
+                    component_rows+=(("SYSTEM","Cloud verification gateway: "+("configured; use /cloud result" if cloud_dispatch is not None else "disabled")),)
                     component_rows+=(("TELEMETRY","Last verification: "+(last_verified.isoformat(timespec="seconds") if last_verified else "not completed")),)
                     showing_components=True; continue
                 if command.lower().split()[0] in ("help","/help","/history"):
-                    h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)+"\nProduction diagnostics: runtime-health, /cloud status (require --runtime-port and independent credential). /cloud help for scope."); continue
+                    h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)+"\nProduction diagnostics: runtime-health, /cloud status (require --runtime-port). Cloud verification: /cloud verify, /cloud result (separate --cloud-port and credential). /cloud help for scope."); continue
                 if command.lower()=="health":
                     result=service_status()
                     h.add("SYSTEM" if result.status=="ok" else "WARNING",result.text); continue
