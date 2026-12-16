@@ -17,3 +17,14 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests
+      - name: Build review-only app source candidate
+        if: runner.os == 'Linux'
+        run: python release_source_candidate.py --output phrex-app-source-candidate.zip
+      - name: Upload review-only app source candidate
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phrex-app-source-candidate-${{ github.sha }}
+          path: phrex-app-source-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
