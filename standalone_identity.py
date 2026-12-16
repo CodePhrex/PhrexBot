@@ -18,6 +18,8 @@ class Capability(str, Enum):
     RUNTIME_DIAGNOSTICS = "runtime.diagnostics.read"
     CLOUD_VERIFY = "cloud.inference.verify"
     CLIENT_CLOUD_VERIFY = "client.cloud.inference.verify"
+    HOST_CLOUD_RENEW = "host.cloud.credential.renew"
+    HOST_CLOUD_REVOKE = "host.cloud.credential.revoke"
 
 @dataclass(frozen=True)
 class Principal:
