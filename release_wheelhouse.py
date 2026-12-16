@@ -11,11 +11,29 @@ from pathlib import Path
 import platform
 import re
 import sys
+import subprocess
 import zipfile
 
 NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 VERSION = re.compile(r"[0-9][A-Za-z0-9.!+_-]*")
 COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def materialize_requirements(output, commit, *, root="."):
+    """Write exact committed requirements bytes to a new sibling CI file.
+
+    Windows checkout line-ending conversion cannot change the dependency input
+    or its provenance digest. The original checkout file is never overwritten.
+    """
+    root, output = Path(root).resolve(), Path(output)
+    if not COMMIT.fullmatch(commit) or output.resolve().parent != root:
+        raise ValueError("Explicit commit and sibling requirements output required")
+    head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"]).decode("ascii").strip()
+    if head != commit:
+        raise ValueError("Requirements commit does not match checkout")
+    data = subprocess.check_output(["git", "-C", str(root), "show", f"{commit}:requirements.txt"])
+    with output.open("xb") as stream:
+        stream.write(data)
 
 
 def _hash(path):

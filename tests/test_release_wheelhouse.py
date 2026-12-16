@@ -1,10 +1,11 @@
 import hashlib
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 import zipfile
 
-from release_wheelhouse import create_lock
+from release_wheelhouse import create_lock, materialize_requirements
 
 
 class WheelhouseTests(unittest.TestCase):
@@ -63,3 +64,27 @@ class WheelhouseTests(unittest.TestCase):
         (self.wheels/"unexpected.txt").write_bytes(b"fixture")
         with self.assertRaises(ValueError):
             self.lock()
+
+    def test_requirements_materialized_from_commit_not_crlf_checkout(self):
+        repo = self.root / "repo"
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(repo), *args])
+        git("init", "-q")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "user.name", "Fixture")
+        git("config", "core.autocrlf", "false")
+        req = repo / "requirements.txt"
+        req.write_bytes(b"demo==1.2\n")
+        git("add", "requirements.txt")
+        git("commit", "-qm", "requirements fixture")
+        sha = git("rev-parse", "HEAD").decode().strip()
+        req.write_bytes(b"demo==1.2\r\n")
+        exact = repo / ".phrex-runtime-requirements.txt"
+        materialize_requirements(exact, sha, root=repo)
+        self.assertEqual(exact.read_bytes(), b"demo==1.2\n")
+        self.assertEqual(req.read_bytes(), b"demo==1.2\r\n")
+        with self.assertRaises(FileExistsError):
+            materialize_requirements(exact, sha, root=repo)
+        with self.assertRaises(ValueError):
+            materialize_requirements(repo/"other.txt", "0"*40, root=repo)
