@@ -13,9 +13,15 @@ from threading import Timer
 from time import monotonic
 from gateway_audit import GatewayAudit, RequestBudget
 
-def create_server(registry, dispatcher, *, port=0, audit=None, budget=None, request_timeout=5):
+def create_server(registry, dispatcher, *, port=0, audit=None, budget=None, request_timeout=5, cloud_rotation=None):
     if type(registry) is not CredentialRegistry or type(dispatcher) is not Dispatcher:
         raise ValueError("Explicit gateway dependencies required")
+    if cloud_rotation is not None:
+        from standalone_client_cloud_rotation import CloudRotation
+        if type(cloud_rotation) is not CloudRotation or cloud_rotation.registry is not registry:
+            raise ValueError("Explicit matching cloud rotation required")
+    def authenticate(header):
+        return registry.authenticate(header) if cloud_rotation is None else cloud_rotation.authenticate(header)
     if type(port) is not int or not 0<=port<=65535:
         raise ValueError("Invalid port")
 
@@ -74,9 +80,10 @@ def create_server(registry, dispatcher, *, port=0, audit=None, budget=None, requ
             auth=self.headers.get_all("Authorization",[])
             if len(auth)!=1:
                 return self.reject(401)
-            principal=registry.authenticate(auth[0])
-            if principal is None:
+            admission=authenticate(auth[0])
+            if admission is None:
                 return self.reject(401)
+            principal=admission if cloud_rotation is None else admission.principal
             if self.headers.get_all("Content-Type",[])!=["application/json"]:
                 return self.reject(415)
             lengths=self.headers.get_all("Content-Length",[])
@@ -93,7 +100,7 @@ def create_server(registry, dispatcher, *, port=0, audit=None, budget=None, requ
             except (OSError,ValueError):
                 return self.reject(400)
             # Revalidate after reading the body, including expiration/revocation.
-            if registry.authenticate(auth[0])!=principal:
+            if authenticate(auth[0])!=admission:
                 return self.reject(401)
             if monotonic()>=self.deadline:
                 return self.reject(408)
@@ -103,7 +110,10 @@ def create_server(registry, dispatcher, *, port=0, audit=None, budget=None, requ
             started=monotonic()
             outcome="error"
             try:
-                result=dispatcher.execute(principal,request.command)
+                if cloud_rotation is None:
+                    result=dispatcher.execute(principal,request.command)
+                else:
+                    result=dispatcher.execute(principal,request.command,generation=admission.generation)
                 body=encode_response(request.request_id,result)
                 outcome=result.status
             except Exception:
@@ -116,7 +126,7 @@ def create_server(registry, dispatcher, *, port=0, audit=None, budget=None, requ
             if monotonic()>=self.deadline:
                 return
             # Reject credentials revoked or expired during command execution.
-            if registry.authenticate(auth[0])!=principal:
+            if authenticate(auth[0])!=admission:
                 return self.reject(401)
             self.reply(200,body)
         def do_GET(self):
