@@ -78,6 +78,9 @@ class CloudRenewalManager:
             if type(descriptor) is not dict:
                 raise ValueError("Invalid cloud credential descriptor")
             snapshot = dict(descriptor)
+            if any(type(key) is not str or type(value) not in (str, int)
+                   for key, value in snapshot.items()):
+                raise ValueError("Invalid cloud credential descriptor")
             generation = self._rotation.preview_replacement(snapshot)
             identifier = token_hex(16)
             self._pending = _Pending(identifier, principal, generation, now + APPROVAL_SECONDS, snapshot)
@@ -103,9 +106,94 @@ class CloudRenewalManager:
                 raise
             _LOG.info("cloud_renewal_confirmed")
 
+    def cancel(self, principal, identifier):
+        """Cancel only the exact owner's pending proposal, even after expiry."""
+        self._require(principal, Capability.HOST_CLOUD_RENEW)
+        with self._lock:
+            pending = self._pending
+            if (pending is None or type(identifier) is not str
+                    or pending.identifier != identifier or pending.owner != principal):
+                return False
+            self._pending = None
+            _LOG.info("cloud_renewal_cancelled")
+            return True
+
+    def open_host_session(self, principal):
+        """Trusted adapter only, after independent authentication of the peer."""
+        if (type(principal) is not Principal or principal.realm is not Realm.LOCAL
+                or principal.authority != AUTHORITY
+                or not any(self._authorization.permits(principal, cap) for cap in
+                           (Capability.HOST_CLOUD_RENEW, Capability.HOST_CLOUD_REVOKE))):
+            _LOG.warning("cloud_management_denied")
+            raise PermissionError("Cloud credential management not authorized")
+        return _HostSession(self, principal)
+
     def revoke(self, principal):
         self._require(principal, Capability.HOST_CLOUD_REVOKE)
         with self._lock:
             self._pending = None
             self._rotation.revoke()
             _LOG.info("cloud_credential_revoked")
+
+
+class _HostSession:
+    """Connection-bound source contract, not a transport or authenticator.
+
+    Host must create one instance per independently authenticated connection,
+    revalidate peer authorization as required, and close on disconnect.
+    """
+    def __init__(self, manager, principal):
+        self._manager = manager
+        self._principal = principal
+        self._identifier = None
+        self._closed = False
+        self._lock = RLock()
+
+    def _require_open(self):
+        if self._closed:
+            raise RuntimeError("Cloud management session closed")
+
+    def propose(self, descriptor):
+        with self._lock:
+            self._require_open()
+            if self._identifier is not None:
+                raise RuntimeError("Session already has a renewal proposal")
+            self._identifier = self._manager.propose(self._principal, descriptor)
+            return self._identifier
+
+    def confirm(self, identifier):
+        with self._lock:
+            self._require_open()
+            if (self._identifier is None or type(identifier) is not str
+                    or self._identifier != identifier):
+                _LOG.warning("cloud_session_confirmation_denied")
+                raise PermissionError("No matching session approval")
+            try:
+                self._manager.confirm(self._principal, identifier)
+            finally:
+                # Clear even on stale or invalid proposals; manager cancellation
+                # never affects another connection's proposal.
+                self._manager.cancel(self._principal, identifier)
+                self._identifier = None
+
+    def cancel(self):
+        with self._lock:
+            self._require_open()
+            if self._identifier is None:
+                return False
+            identifier, self._identifier = self._identifier, None
+            return self._manager.cancel(self._principal, identifier)
+
+    def revoke(self):
+        with self._lock:
+            self._require_open()
+            self._manager.revoke(self._principal)
+            self._identifier = None
+
+    def close(self):
+        with self._lock:
+            if not self._closed:
+                self._closed = True
+                if self._identifier is not None:
+                    identifier, self._identifier = self._identifier, None
+                    self._manager.cancel(self._principal, identifier)
