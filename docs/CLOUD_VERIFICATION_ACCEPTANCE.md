@@ -19,3 +19,7 @@ Source-level scope: independent cloud credential authority, fixed public probe, 
 6. Record results and rollback compatibility; do not infer production acceptance from CI alone.
 
 Static descriptors expire after at most one hour and do not renew automatically. Registry-backed diagnostic credentials and cloud descriptors must be independently administered; duplicate static digest detection does not prove that a registry-backed credential is different. No registry configuration, credential provisioning, production operation or acceptance has been performed by this source change.
+
+## Credential lifecycle (source level)
+
+The static endpoint now uses a nondecreasing effective clock anchored to wall time and monotonic elapsed time, and a service-owned expiration monitor emits state transitions only. A host-only in-memory renewal controller enforces exact principal continuity, fresh digest, bounded replay history, expiry extension, valid lifetime and terminal revocation. Generation leases are internal, not authentication credentials. The replacement API is not exposed to service configuration or network requests: live renewal requires an independently authorized management channel and generation-bound admission/results. An expired or revoked controller cannot be silently renewed. Static service configuration remains static.
