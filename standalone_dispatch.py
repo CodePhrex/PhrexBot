@@ -42,7 +42,7 @@ class Dispatcher:
         self._token=token if connected else None
         self._fetch=fetch if connected else None
 
-    def execute(self, principal, command):
+    def execute(self, principal, command, *, generation=None):
         denied=CommandResult("denied","PHREX | Access denied","critical","Command not authorized.")
         if type(principal) is not Principal:
             return denied
@@ -57,7 +57,7 @@ class Dispatcher:
         if spec.action in ("cloud-verify","cloud-result"):
             if self._cloud_job is None:
                 return CommandResult("unavailable","PHREX | Cloud verification","warning","Authorized cloud verification unavailable.")
-            return self._cloud_job.execute(principal,spec.action)
+            return self._cloud_job.execute(principal,spec.action,generation=generation)
         if spec.action=="runtime-health":
             return runtime_health(self._runtime_snapshot, remaining=self._runtime_remaining)
         if spec.action in ("help","capabilities"):
