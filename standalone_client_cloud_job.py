@@ -32,24 +32,26 @@ def observation_result(observation):
 
 
 class CloudJob:
-    def __init__(self, authorization, principal, verify, *, active, clock=monotonic):
+    def __init__(self, authorization, principal, verify, *, current, clock=monotonic):
         require_client_probe(authorization, principal)
-        if not callable(verify) or not callable(active) or not callable(clock):
+        if not callable(verify) or not callable(current) or not callable(clock):
             raise ValueError("Explicit cloud job dependencies required")
         self._auth, self._principal = authorization, principal
-        self._verify, self._active, self._clock = verify, active, clock
+        self._verify, self._current, self._clock = verify, current, clock
         self._lock = Lock()
         self._closed = False
         self._running = False
         self._next = None
+        self._result_generation = None
         self._result = _result("not run")
 
     def close(self):
         with self._lock:
             self._closed = True
+            self._result_generation = None
             self._result = _result("not run")
 
-    def execute(self, principal, action):
+    def execute(self, principal, action, *, generation=None):
         try:
             require_client_probe(self._auth, principal)
             if principal != self._principal:
@@ -57,35 +59,39 @@ class CloudJob:
         except PermissionError:
             return CommandResult("denied", "PHREX | Cloud verification", "critical", "Cloud verification not authorized.")
         with self._lock:
-            if self._closed or not self._active():
+            if self._closed or type(generation) is not int or not self._current(generation):
                 return CommandResult("denied", "PHREX | Cloud verification", "critical", "Cloud verification not authorized.")
+            if self._result_generation != generation:
+                self._result = _result("not run")
+                self._result_generation = None
             if action == "cloud-result":
                 return self._result
             if action != "cloud-verify":
                 return CommandResult("unavailable", "PHREX | Cloud verification", "warning", "Unsupported cloud command.")
             if self._running:
-                return _result("running")
+                return _result("running" if self._result_generation == generation else "busy")
             now = self._clock()
             if self._next is not None and now < self._next:
                 return _result("cooldown")
             self._next = now + COOLDOWN_SECONDS
             self._running = True
+            self._result_generation = generation
             self._result = _result("running")
         try:
-            Thread(target=self._run, daemon=True, name="phrex-client-cloud-probe").start()
+            Thread(target=self._run, args=(generation,), daemon=True, name="phrex-client-cloud-probe").start()
         except RuntimeError:
             with self._lock:
                 self._running = False
-                if not self._closed:
+                if not self._closed and self._current(generation):
                     self._result = _result("inference unverified")
             return _result("inference unverified")
         return _result("running")
 
-    def _run(self):
+    def _run(self, generation):
         result = _result("inference unverified")
         try:
             with self._lock:
-                if self._closed or not self._active():
+                if self._closed or not self._current(generation):
                     return
             result = observation_result(self._verify(self._auth, self._principal))
         except Exception:
@@ -93,5 +99,8 @@ class CloudJob:
         finally:
             with self._lock:
                 self._running = False
-                if not self._closed and self._active():
+                if not self._closed and self._current(generation) and self._result_generation == generation:
                     self._result = result
+                elif self._result_generation == generation:
+                    self._result_generation = None
+                    self._result = _result("not run")
