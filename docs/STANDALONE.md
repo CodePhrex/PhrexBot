@@ -18,3 +18,6 @@ No implicit mapping of local users to Slack owners; no fabricated Slack identiti
 Extract bounded read-only local command catalog/dispatch contract. Supports help and runtime capabilities only; all other commands explicitly unavailable. No gateway, network, persistence, credentials, Slack identity, model execution or production lifecycle changes. Catalog lists existing reference entries as reference only, not supported standalone capabilities. Local identity verification and privileged commands are future work. Contract is internal and not an authentication boundary.
 ## Acceptance
 Unit tests run with Slack imports blocked and environment cleared; no network or state writes; deterministic structured output; unknown commands fail closed; existing Slack behavior preserved. Later acceptance requires service startup without Slack configuration, independent local authenticated commands and offline inference verification, controlled shutdown, no scope leakage, and optional Slack reconnect without stopping the engine.
+
+## Standalone Neural Cloud verification
+See [cloud verification acceptance](CLOUD_VERIFICATION_ACCEPTANCE.md) for scope, read-only inventory and outstanding Windows/live acceptance gates.
