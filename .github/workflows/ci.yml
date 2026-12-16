@@ -59,3 +59,33 @@ jobs:
           path: runtime-candidate/
           if-no-files-found: error
           retention-days: 14
+  assemble-staging-candidate:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: phrex-app-source-candidate-${{ github.sha }}
+          path: assembly/source
+      - uses: actions/download-artifact@v4
+        with:
+          name: phrex-windows-python313-runtime-candidate-${{ github.sha }}
+          path: assembly/runtime
+      - name: Fetch exact pinned wrapper and license (never execute)
+        run: |
+          mkdir -p assembly/wrapper
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --output assembly/wrapper/WinSW-x64.exe https://github.com/winsw/winsw/releases/download/v2.15.0/WinSW-x64.exe
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 30 --output assembly/wrapper/LICENSE.txt https://raw.githubusercontent.com/winsw/winsw/944f999ca21ead4f0268f2934c6a704701565bba/LICENSE.txt
+      - name: Verify and assemble review-only Windows staging archive
+        run: python release_integrated_candidate.py --source assembly/source/phrex-app-source-candidate.zip --runtime assembly/runtime --wrapper assembly/wrapper --output phrex-windows-staging-candidate.zip --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phrex-windows-staging-candidate-${{ github.sha }}
+          path: phrex-windows-staging-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
