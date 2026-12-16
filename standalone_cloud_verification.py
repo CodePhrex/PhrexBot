@@ -30,6 +30,13 @@ class CloudVerifier:
         self._clock=clock
         self._lock=Lock()
 
+    def client_configured(self):
+        """Inventory only: supported configured adapter with quota, not inference readiness."""
+        cloud=self._cloud
+        if isinstance(cloud, ProviderChain):
+            cloud=cloud.engines[0][1] if cloud.engines else None
+        return type(cloud) in _CLIENT_PROVIDERS and cloud.quota is not None
+
     def verify(self, *, user_id, team_id, expected_team, administrators):
         if (not expected_team or team_id != expected_team or not user_id
                 or user_id == "*" or user_id not in administrators):

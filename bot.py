@@ -210,7 +210,8 @@ def main(shutdown_requested=None):
     from standalone_cloud_verification import CloudVerifier
     cloud_users = {u.strip() for u in os.getenv("PHREX_CLOUD_VERIFY_USERS", "").split(",")
                    if u.strip() and u.strip() != "*"}
-    cloud_worker = CloudDiagnosticWorker(CloudVerifier(getattr(router, "cloud", None)),
+    cloud_verifier = CloudVerifier(getattr(router, "cloud", None))
+    cloud_worker = CloudDiagnosticWorker(cloud_verifier,
         expected_team=team, administrators=administrators, allowed_users=cloud_users)
     from app_home import register_home
     register_home(app, team, users, administrators)
@@ -242,11 +243,13 @@ def main(shutdown_requested=None):
     research_timer = ResearchTimer(os.environ, audit)
     from contextlib import ExitStack
     from standalone_runtime_registration import register_diagnostics
+    from standalone_client_cloud_registration import register_cloud_verification
     diagnostic_stack = ExitStack()
     clean_exit = False
     try:
         if shutdown_requested is not None:
             register_diagnostics(diagnostic_stack, env=os.environ, model=model, router=router, audit=audit)
+            register_cloud_verification(diagnostic_stack, env=os.environ, verifier=cloud_verifier, audit=audit)
             research_timer.start()
         factory = lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"])
         stops = (resource_stop, log_stop, retention_stop, resource_audit_stop, research_timer)
