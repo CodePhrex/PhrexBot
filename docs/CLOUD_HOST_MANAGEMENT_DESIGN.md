@@ -44,3 +44,9 @@ transport, policy refresh, connection lifetimes, deployment prerequisites and
 recovery. A source-level session object cannot establish OS identity or guarantee
 that an adapter actually closes it. The host must enforce these requirements.
 Do not treat this contract or passing CI as production acceptance.
+
+## Source validation and policy shutdown
+
+The management controller now supports terminal management-only shutdown: it clears pending approvals, rejects new sessions and prevents further management mutations through prior sessions. Host policy replacement must close the old manager first and construct a new one with the independently administered authorization. Shutdown and confirmation serialize under the same lock; confirmation committed before shutdown remains committed. This does not revoke current cloud data-plane access: the separate host-owned rotation must be closed when the host shuts down or revokes access.
+
+The test-only simulated adapter exercises denied or failed authentication, an authenticated connection without request-supplied identity, exception-driven session cleanup, policy shutdown, and confirmation/shutdown concurrency. Its mock authenticator is not an OS-backed authenticator. The tests do not validate actual Windows peer authentication, remote peer rejection, transport integrity, ACLs, or live policy administration. Those remain production acceptance gates.
