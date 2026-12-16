@@ -14,6 +14,7 @@ from standalone_chroma import clock_label, relative_timestamp, role_line, ROLE_C
 from standalone_conversation import Conversation
 from standalone_telemetry import InferenceStats
 from standalone_catalog import help_text, completions, PROJECT
+from standalone_cloud_presentation import cloud_action, cloud_notice, cloud_status_rows, cloud_snapshot_worker
 from standalone_capabilities import resolve
 from standalone_service_status import service_status
 from standalone_session_status import ready_label, project_state, session_status, verification_worker, readiness_role, status_rows, inference_probe, compact_rows
@@ -237,7 +238,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             frame="Resize terminal to at least 30 x 10."
         else:
             visible=component_view if showing_components else (report_view if showing_report else h)
-            if showing_components or (showing_report and report_kind=="runtime"):
+            if showing_components or (showing_report and report_kind in ("runtime","cloud")):
                 all_rows=compact_rows(component_rows if showing_components else runtime_rows,width)
                 count=max(1,height-7)
                 visible.scroll=min(max(0,visible.scroll),max(0,len(all_rows)-count))
@@ -248,10 +249,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 value=literal(value)[:width]
                 return "\x1b["+ROLE_COLORS[role]+"m"+value+"\x1b[0m" if color and role in ROLE_COLORS else value
             lines=[paint("PHREX","PHREX | CHROMA LIVE | "+core.MODEL),
-                   paint("SYSTEM","Session history | "+("Component readiness" if showing_components else (("Unsaved production diagnostics" if report_kind=="runtime" else "Unsaved project report") if showing_report else ("Browsing" if h.scroll else "Live")))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
+                   paint("SYSTEM","Session history | "+("Component readiness" if showing_components else (("Unsaved Neural Cloud status" if report_kind=="cloud" else ("Unsaved production diagnostics" if report_kind=="runtime" else "Unsaved project report")) if showing_report else ("Browsing" if h.scroll else "Live")))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
             lines.extend(paint(role,text) for role,text in rows)
             lines.extend([""]*max(0,height-7-len(rows)))
-            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else (("READY | Production diagnostics (unsaved)" if report_kind=="runtime" else "READY | Project report (unsaved)") if showing_report else ready_label(project_dispatch is not None,gateway_state))
+            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else (("READY | Neural Cloud status (unsaved)" if report_kind=="cloud" else ("READY | Production diagnostics (unsaved)" if report_kind=="runtime" else "READY | Project report (unsaved)")) if showing_report else ready_label(project_dispatch is not None,gateway_state))
             lines.extend([paint("PROCESSING" if busy else readiness_role(project_dispatch is not None,gateway_state),status),
                           paint("YOU","YOU > "+current[-max(1,width-6):]),
                           "Up/Down recall | PgUp/PgDn history | Esc exit"[:width],
@@ -293,6 +294,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                         h.add(readiness_role(project_dispatch is not None,gateway_state), "PHREX | Verification\n"+startup_result)
                     background_check=False
                     busy=False
+                elif kind=="cloud_result":
+                    runtime_observation.record(value.status)
+                    runtime_rows=cloud_status_rows(value)
+                    busy=False
                 elif kind=="runtime_result":
                     runtime_observation.record(value.status)
                     from standalone_runtime_presentation import diagnostic_rows
@@ -319,7 +324,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
             if ch in ("\x00","\xe0"):
                 scan=msvcrt.getwch()
                 visible=component_view if showing_components else (report_view if showing_report else h)
-                compact=showing_components or (showing_report and report_kind=="runtime")
+                compact=showing_components or (showing_report and report_kind in ("runtime","cloud"))
                 if scan=="I": visible.scroll=max(0,visible.scroll-10) if compact else visible.scroll+10
                 elif scan=="Q": visible.scroll=visible.scroll+10 if compact else max(0,visible.scroll-10)
                 elif scan=="H" and h.requests:
@@ -346,6 +351,16 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 showing_report=False
                 showing_components=False
                 component_view.scroll=0
+                cloud=cloud_action(command)
+                if cloud is not None:
+                    report_view.clear(); showing_report=True; report_kind="cloud"
+                    runtime_rows=cloud_notice(cloud,connected=runtime_dispatch is not None)
+                    if runtime_rows is not None:
+                        continue
+                    runtime_rows=(("PROCESSING","│ Retrieving Neural Cloud configuration snapshot"),)
+                    busy=True; started=monotonic()
+                    active=Thread(target=cloud_snapshot_worker,args=(runtime_dispatch,events),daemon=True)
+                    active.start(); continue
                 if command.lower().split()[0]=="runtime-health":
                     report_view.clear(); showing_report=True; report_kind="runtime"
                     runtime_rows=(("PROCESSING","│ Retrieving production snapshot"),)
@@ -389,7 +404,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     component_rows+=(("TELEMETRY","Last verification: "+(last_verified.isoformat(timespec="seconds") if last_verified else "not completed")),)
                     showing_components=True; continue
                 if command.lower().split()[0] in ("help","/help","/history"):
-                    h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)+"\nProduction diagnostics: runtime-health (requires --runtime-port and independent credential)."); continue
+                    h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)+"\nProduction diagnostics: runtime-health, /cloud status (require --runtime-port and independent credential). /cloud help for scope."); continue
                 if command.lower()=="health":
                     result=service_status()
                     h.add("SYSTEM" if result.status=="ok" else "WARNING",result.text); continue
