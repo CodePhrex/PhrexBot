@@ -6,7 +6,8 @@ from standalone_client_cloud_config import configuration_observation
 # is disabled. Client modules are assessed separately against the CLI package.
 SERVICE_MODULES = (
     "standalone_client_cloud_registration.py", "standalone_client_cloud_config.py",
-    "standalone_client_cloud_preflight.py",
+    "standalone_client_cloud_preflight.py", "standalone_client_cloud_rotation.py",
+    "standalone_client_cloud_lifecycle.py",
     "standalone_client_cloud_transport.py", "standalone_client_cloud_job.py",
     "standalone_client_cloud_policy.py", "standalone_client_cloud_credentials.py",
     "standalone_cloud_verification.py", "standalone_cloud_authorization.py",

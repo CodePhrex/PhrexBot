@@ -128,3 +128,11 @@ class CloudTransportTests(unittest.TestCase):
                     self.assertEqual(self.request(port,"cloud-result")[0],401)
                 finally:
                     release.set()
+
+    def test_static_transport_expiry_survives_wall_clock_rollback(self):
+        with self.transport() as port:
+            self.assertEqual(self.request(port,"cloud-result")[0],200)
+            self.now=900
+            self.ticks=600
+            self.assertEqual(self.request(port,"cloud-verify")[0],401)
+            self.assertEqual(self.request(port,"cloud-result")[0],401)

@@ -25,7 +25,7 @@ def register_cloud_verification(stack, *, env, verifier, audit, transport=cloud_
         options = {} if clock is None else {"clock": clock}
         with ExitStack() as pending:
             bound = pending.enter_context(transport(credential=credential, verifier=verifier,
-                                                      port=port, **options))
+                                                      port=port, lifecycle_audit=audit, **options))
             if bound != port:
                 raise ValueError("Unexpected cloud endpoint port")
             stack.enter_context(pending.pop_all())
