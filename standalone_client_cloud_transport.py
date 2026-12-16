@@ -27,9 +27,9 @@ def cloud_transport(*, credential, verifier, port=0, clock=time, monotonic_clock
     rotation = CloudRotation(credential, clock=clock, monotonic_clock=monotonic_clock)
     registry = rotation.registry
     job = CloudJob(auth, credential.principal, verifier.verify_client,
-                   active=lambda: rotation.lease() is not None, clock=monotonic_clock)
+                   current=rotation.is_current, clock=monotonic_clock)
     dispatcher = Dispatcher(auth, cloud_job=job)
-    server = create_server(registry, dispatcher, port=port, request_timeout=7)
+    server = create_server(registry, dispatcher, port=port, request_timeout=7, cloud_rotation=rotation)
     worker = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     started = False
     try:
