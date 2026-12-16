@@ -12,7 +12,7 @@ from standalone_commands import CommandResult
 from project_reports import project_report
 
 class Dispatcher:
-    def __init__(self, authorization, *, connected=False, repos=None, token=None, fetch=None, runtime_snapshot=None, runtime_remaining=None):
+    def __init__(self, authorization, *, connected=False, repos=None, token=None, fetch=None, runtime_snapshot=None, runtime_remaining=None, cloud_job=None):
         if type(authorization) is not Authorization or type(connected) is not bool:
             raise ValueError("Invalid dispatch policy")
         if connected:
@@ -29,6 +29,11 @@ class Dispatcher:
             raise ValueError("Invalid runtime snapshot adapter")
         if runtime_remaining is not None and not callable(runtime_remaining):
             raise ValueError("Invalid runtime expiry adapter")
+        if cloud_job is not None:
+            from standalone_client_cloud_job import CloudJob
+            if type(cloud_job) is not CloudJob:
+                raise ValueError("Invalid cloud job adapter")
+        self._cloud_job=cloud_job
         self._runtime_remaining=runtime_remaining
         self._runtime_snapshot=runtime_snapshot
         self._authorization=authorization
@@ -49,11 +54,16 @@ class Dispatcher:
             return denied
         if spec.connected and not self._connected:
             return CommandResult("unavailable","PHREX | Offline","warning","This command requires connected mode.")
+        if spec.action in ("cloud-verify","cloud-result"):
+            if self._cloud_job is None:
+                return CommandResult("unavailable","PHREX | Cloud verification","warning","Authorized cloud verification unavailable.")
+            return self._cloud_job.execute(principal,spec.action)
         if spec.action=="runtime-health":
             return runtime_health(self._runtime_snapshot, remaining=self._runtime_remaining)
         if spec.action in ("help","capabilities"):
             entries=tuple(e for e in available(self._authorization,principal,connected=self._connected)
-                          if e.action!="runtime-health" or self._runtime_snapshot is not None)
+                          if (e.action!="runtime-health" or self._runtime_snapshot is not None)
+                          and (e.action not in ("cloud-verify","cloud-result") or self._cloud_job is not None))
             text="Available commands: "+", ".join(e.action+(" [project]" if e.max_arguments else "") for e in entries)
             text+="\nMode: "+("connected" if self._connected else "offline")
             text+="\nProvider readiness: untested."
