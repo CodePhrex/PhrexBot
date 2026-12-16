@@ -16,6 +16,7 @@ from standalone_client_cloud_preflight import CLIENT_MODULES, SERVICE_MODULES
 DOCS = (
     "README.md", "docs/STANDALONE.md", "docs/CLOUD_VERIFICATION_ACCEPTANCE.md",
     "docs/CLOUD_HOST_MANAGEMENT_DESIGN.md", "deploy/windows/README.md",
+    "docs/SENTINEL_FINAL_ACCEPTANCE.md",
 )
 REQUIRED = {"requirements.txt", "bot.py", "service_entry.py", "runtime_paths.py",
             "service_config.py", "runtime_lock.py", "runtime_launcher.py",
