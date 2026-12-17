@@ -16,6 +16,7 @@ class Capability(str, Enum):
     CATALOG = "catalog.read"
     PROJECT = "project.read"
     RUNTIME_DIAGNOSTICS = "runtime.diagnostics.read"
+    KNOWLEDGE_STATUS = "knowledge.status.read"
     CLOUD_VERIFY = "cloud.inference.verify"
     CLIENT_CLOUD_VERIFY = "client.cloud.inference.verify"
     HOST_CLOUD_RENEW = "host.cloud.credential.renew"

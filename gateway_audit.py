@@ -35,7 +35,7 @@ class GatewayAudit:
             raise ValueError("Invalid audit event")
         if type(duration_ms) is not int or not 0<=duration_ms<=86400000:
             raise ValueError("Invalid execution duration")
-        resolved=resolve(command)
+        resolved=resolve(command,knowledge=True)
         action=resolved[0].action if resolved else "unknown"
         event=AuditEvent(datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
                          request_id,principal.key,action,outcome,duration_ms)

@@ -10,9 +10,10 @@ from standalone_runtime_diagnostics import runtime_health
 from standalone_capabilities import resolve, available
 from standalone_commands import CommandResult
 from project_reports import project_report
+from standalone_knowledge_policy import ACTIONS as KNOWLEDGE_ACTIONS
 
 class Dispatcher:
-    def __init__(self, authorization, *, connected=False, repos=None, token=None, fetch=None, runtime_snapshot=None, runtime_remaining=None, cloud_job=None):
+    def __init__(self, authorization, *, connected=False, repos=None, token=None, fetch=None, runtime_snapshot=None, runtime_remaining=None, cloud_job=None, knowledge_snapshot=None):
         if type(authorization) is not Authorization or type(connected) is not bool:
             raise ValueError("Invalid dispatch policy")
         if connected:
@@ -33,6 +34,9 @@ class Dispatcher:
             from standalone_client_cloud_job import CloudJob
             if type(cloud_job) is not CloudJob:
                 raise ValueError("Invalid cloud job adapter")
+        if knowledge_snapshot is not None and not callable(knowledge_snapshot):
+            raise ValueError("Invalid knowledge status adapter")
+        self._knowledge_snapshot=knowledge_snapshot
         self._cloud_job=cloud_job
         self._runtime_remaining=runtime_remaining
         self._runtime_snapshot=runtime_snapshot
@@ -46,7 +50,7 @@ class Dispatcher:
         denied=CommandResult("denied","PHREX | Access denied","critical","Command not authorized.")
         if type(principal) is not Principal:
             return denied
-        resolved=resolve(command)
+        resolved=resolve(command,knowledge=self._knowledge_snapshot is not None)
         if resolved is None:
             return CommandResult("unavailable","PHREX | Command unavailable","warning","Unsupported command or syntax.")
         spec,args=resolved
@@ -58,12 +62,17 @@ class Dispatcher:
             if self._cloud_job is None:
                 return CommandResult("unavailable","PHREX | Cloud verification","warning","Authorized cloud verification unavailable.")
             return self._cloud_job.execute(principal,spec.action,generation=generation)
+        if spec.action in KNOWLEDGE_ACTIONS:
+            if self._knowledge_snapshot is None:
+                return CommandResult("unavailable","PHREX | Knowledge status","warning","Authorized knowledge gateway unavailable.")
+            return self._knowledge_snapshot(spec.action)
         if spec.action=="runtime-health":
             return runtime_health(self._runtime_snapshot, remaining=self._runtime_remaining)
         if spec.action in ("help","capabilities"):
-            entries=tuple(e for e in available(self._authorization,principal,connected=self._connected)
+            entries=tuple(e for e in available(self._authorization,principal,connected=self._connected,knowledge=self._knowledge_snapshot is not None)
                           if (e.action!="runtime-health" or self._runtime_snapshot is not None)
-                          and (e.action not in ("cloud-verify","cloud-result") or self._cloud_job is not None))
+                          and (e.action not in ("cloud-verify","cloud-result") or self._cloud_job is not None)
+                          and (e.action not in KNOWLEDGE_ACTIONS or self._knowledge_snapshot is not None))
             text="Available commands: "+", ".join(e.action+(" [project]" if e.max_arguments else "") for e in entries)
             text+="\nMode: "+("connected" if self._connected else "offline")
             text+="\nProvider readiness: untested."

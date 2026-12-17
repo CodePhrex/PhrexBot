@@ -73,6 +73,7 @@ def main(argv=None):
     mode.add_argument("--neural",action="store_true",help="Explicit local Neural Core session; no private memory or tools")
     parser.add_argument("--runtime-port",type=int,help="Opt in to independent production diagnostics on a loopback port")
     parser.add_argument("--cloud-port",type=int,help="Opt in to independent cloud verification on a separate loopback port")
+    parser.add_argument("--knowledge-port",type=int,help="Opt in to independent, read-only knowledge status on a separate loopback port")
     parser.add_argument("--live-projects",action="store_true",help="Opt in to read-only project reports within local live inference")
     parser.add_argument("--project",action="append",default=[],help="Approved project alias; repeat to select multiple")
     parser.add_argument("--tokens",type=int,choices=range(32,513),metavar="32-512",default=None)
@@ -88,7 +89,7 @@ def main(argv=None):
     parser.add_argument("command",nargs="*")
     args=parser.parse_args(argv)
     if args.forget_token:
-        if args.command or args.project or args.port is not None or args.runtime_port is not None or args.cloud_port is not None or args.session or args.project_session or args.neural or args.live or args.live_projects or args.save_history or args.json or args.tokens is not None or args.keep_alive is not None:
+        if args.command or args.project or args.port is not None or args.runtime_port is not None or args.cloud_port is not None or args.knowledge_port is not None or args.session or args.project_session or args.neural or args.live or args.live_projects or args.save_history or args.json or args.tokens is not None or args.keep_alive is not None:
             parser.error("--forget-token must be used alone")
         if not sys.stdin.isatty(): parser.error("Credential management requires an interactive console")
         from standalone_credentials import forget
@@ -107,6 +108,11 @@ def main(argv=None):
             parser.error("--cloud-port requires --neural --live and a port from 1024 to 65535")
         if args.cloud_port==args.runtime_port:
             parser.error("--cloud-port must differ from --runtime-port")
+    if args.knowledge_port is not None:
+        if not args.neural or not args.live or not 1024<=args.knowledge_port<=65535:
+            parser.error("--knowledge-port requires --neural --live and a port from 1024 to 65535")
+        if args.knowledge_port in (args.runtime_port,args.cloud_port):
+            parser.error("--knowledge-port must differ from --runtime-port and --cloud-port")
     args.credential_source="not applicable"
     if args.live_projects and not (args.live and args.neural):
         parser.error("--live-projects requires --neural --live")
@@ -162,6 +168,10 @@ def main(argv=None):
                 from standalone_client_cloud_client import CloudClient
                 from standalone_client_cloud_credentials import load as load_cloud
                 live_options["cloud_dispatch"]=CloudClient(args.cloud_port,load_cloud,connected)
+            if args.knowledge_port is not None:
+                from standalone_knowledge_client import KnowledgeClient
+                from standalone_knowledge_credentials import load as load_knowledge
+                live_options["knowledge_dispatch"]=KnowledgeClient(args.knowledge_port,load_knowledge,connected)
             if args.live_projects:
                 try:
                     from standalone_reconnect import ProjectConnection

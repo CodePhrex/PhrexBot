@@ -1,5 +1,6 @@
 """Discover the shared reference without granting operational privileges."""
 from command_reference import GROUPS
+from standalone_knowledge_policy import ACTIONS as KNOWLEDGE_ACTIONS
 
 LOCAL = {"help", "capabilities", "model", "clear", "ask"}
 SESSION = ("/sessions", "/new", "/open", "/rename", "/delete", "/history", "/status", "/credentials", "/verify", "/startup", "/inference", "/cloud")
@@ -9,10 +10,10 @@ def reserved(command):
     first = command.strip().lower().split(maxsplit=1)
     if not first or first[0] == "explain":
         return False
-    return first[0] in ("cloud", "/cloud") or first[0] in {syntax.split()[0].lower() for _, rows in GROUPS
+    return first[0] in ("cloud", "/cloud") or first[0] in KNOWLEDGE_ACTIONS or first[0] in {syntax.split()[0].lower() for _, rows in GROUPS
                          for syntax, *_ in rows if not syntax.startswith("<")}
 
-def help_text(command="help", *, live=False, projects=False, saved=False):
+def help_text(command="help", *, live=False, projects=False, saved=False, knowledge=False):
     parts=command.strip().split(maxsplit=1)
     term=parts[1].strip().lower() if len(parts)>1 else ""
     if term.startswith("search "):
@@ -27,6 +28,7 @@ def help_text(command="help", *, live=False, projects=False, saved=False):
         lines.append("Saved conversations: "+("enabled" if saved else "disabled; use --save-history"))
         lines.append("LIVE: "+", ".join(SESSION)+"; saved operations require --save-history.")
         lines.append("Neural Cloud: /cloud status (read-only); /cloud verify, /cloud result (separate --cloud-port); /cloud help.")
+        lines.append("Read-only knowledge status: "+("gateway configured; authorization unverified" if knowledge else "disabled; use --knowledge-port with authorized service")+". Commands: memory status, nexus status, learn status, brilliance status.")
         lines.append("Up/Down recall | PgUp/PgDn browse | Tab complete | Esc exit")
     if not term:
         lines.extend(f"{name} ({len(rows)})" for name,rows in GROUPS)
@@ -42,6 +44,8 @@ def help_text(command="help", *, live=False, projects=False, saved=False):
             first=syntax.split()[0].lower()
             if syntax in ("help","<question>"):
                 mode="LOCAL"
+            elif live and syntax in ("memory status","nexus [status]","learn status","brilliance","knowledge"):
+                mode="KNOWLEDGE STATUS GATEWAY" if knowledge else "FULL SERVICE / KNOWLEDGE GATEWAY"
             elif first in PROJECT:
                 mode="PROJECT ENABLED" if projects else "PROJECT SESSION"
             elif live and syntax=="health":

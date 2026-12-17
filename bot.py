@@ -244,12 +244,14 @@ def main(shutdown_requested=None):
     from contextlib import ExitStack
     from standalone_runtime_registration import register_diagnostics
     from standalone_client_cloud_registration import register_cloud_verification
+    from standalone_knowledge_gateway import register_knowledge_status
     diagnostic_stack = ExitStack()
     clean_exit = False
     try:
         if shutdown_requested is not None:
             register_diagnostics(diagnostic_stack, env=os.environ, model=model, router=router, audit=audit)
             register_cloud_verification(diagnostic_stack, env=os.environ, verifier=cloud_verifier, audit=audit)
+            register_knowledge_status(diagnostic_stack, env=os.environ, team=team, users=users, administrators=administrators, audit=audit)
             research_timer.start()
         factory = lambda: SocketModeHandler(app, os.environ["SLACK_APP_TOKEN"])
         stops = (resource_stop, log_stop, retention_stop, resource_audit_stop, research_timer)
