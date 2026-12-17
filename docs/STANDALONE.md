@@ -21,3 +21,60 @@ Unit tests run with Slack imports blocked and environment cleared; no network or
 
 ## Standalone Neural Cloud verification
 See [cloud verification acceptance](CLOUD_VERIFICATION_ACCEPTANCE.md) for scope, read-only inventory and outstanding Windows/live acceptance gates.
+
+### Independent console knowledge-status gateway (opt-in)
+
+This is a **status-only** service-to-console connection, not a general-purpose
+administrative command bridge. It does not read private knowledge content into
+the console, generate inference, queue learning, discover relations, link or
+unlink records, publish research, or change configuration. Both the service and
+console must be upgraded to a build containing the gateway. The service must
+run its controlled Windows lifecycle; no Slack interaction is required to
+invoke the console status commands.
+
+The service operator must independently verify the Windows credential recipient
+and the intended existing PHREX administrator's exact team/user IDs (not a
+wildcard administrator). The existing service allowlist and administrator list
+must both permit that user. No identity is supplied in command requests, no
+automatic Slack-to-Windows identity linking takes place, and a diagnostics,
+GitHub, or cloud credential does not grant knowledge access.
+
+1. As the intended Windows console user (not another account), run the new
+   release's Python with the app module, in an interactive PowerShell:
+   `python standalone_knowledge_credentials.py provision TEAM_ID USER_ID`
+   from its app directory. Confirm `PROVISION`. The secret is saved to the fixed
+   Windows Credential Manager target `CodePhrex/PhrexStandalone/KnowledgeStatus/v1`;
+   only a digest descriptor is printed. It expires within one hour.
+2. The trusted service administrator independently validates the requested scope
+   and configures the **protected service configuration** with
+   `PHREX_CONSOLE_KNOWLEDGE_ENABLED=true`,
+   `PHREX_CONSOLE_KNOWLEDGE_PORT=<chosen unused loopback port>`, and
+   `PHREX_CONSOLE_KNOWLEDGE_DESCRIPTOR=<exact JSON digest descriptor>`.
+   Do not put these in a user-writable config, grant another user's descriptor,
+   or automatically enable this service. Existing `PHREX_MEMORY_DB` and
+   feature flags are unchanged. The dedicated listener binds only 127.0.0.1,
+   enforces the existing authenticated bounded HTTP transport, and uses a
+   distinct capability. The port must not collide with diagnostics or cloud.
+3. After the approved service restart and listener verification, launch
+   `Phrex-Intelligence.cmd --neural --live --knowledge-port PORT` with the
+   chosen port. `--save-history` and authorized `--live-projects` may be used
+   independently; status outputs are unsaved and never routed into inference.
+   /status reports configured versus disabled, not authorization success.
+4. Test `memory status`, `nexus status`, `learn status`,
+   `brilliance status`. Nexus requires PHREX_NEXUS_ENABLED=1; learning and
+   Brilliance require PHREX_LEARNING_OBJECTIVES_ENABLED=1. Missing, disabled or
+   uninitialized storage returns unavailable, not fabricated zeros. Brilliance
+   is a bounded Linux curriculum enrollment/historical-publication summary,
+   not the full evidence-retention or retrieval assessment. No mastery claim.
+5. Test an expired/wrong credential and an unsupported write command; both
+   must fail closed. The database is opened with URI mode=ro and query_only;
+   no schema initialization is performed. The reports contain scoped counts.
+   To revoke promptly, disable the gateway and restart the service through its
+   approved process; otherwise the credential expires within one hour. Use
+   `python standalone_knowledge_credentials.py forget` to delete only the local
+   dedicated credential. Renew by provisioning a fresh descriptor and having
+   the trusted operator approve and install it; this first version does not
+   provide unattended renewal or a remote management endpoint.
+
+The service and user's actual Windows-console acceptance remains a separate
+deployment gate; source tests alone do not establish live service readiness.

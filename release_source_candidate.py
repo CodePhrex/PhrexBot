@@ -22,7 +22,10 @@ DASHBOARD_ASSETS = frozenset(("sentinel_ui/sentinel.html", "sentinel_ui/sentinel
                               "sentinel_ui/sentinel.css"))
 REQUIRED = {"requirements.txt", "bot.py", "service_entry.py", "runtime_paths.py",
             "service_config.py", "runtime_lock.py", "runtime_launcher.py",
-            *SERVICE_MODULES, *CLIENT_MODULES, *DASHBOARD_ASSETS}
+            *SERVICE_MODULES, *CLIENT_MODULES, *DASHBOARD_ASSETS,
+            "standalone_knowledge_policy.py", "standalone_knowledge_credentials.py",
+            "standalone_knowledge_status.py", "standalone_knowledge_gateway.py",
+            "standalone_knowledge_client.py"}
 MANIFEST = "manifest.json"
 APP_SOURCE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\.py")
 SHA = re.compile(r"[0-9a-f]{40}")

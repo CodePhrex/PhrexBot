@@ -5,6 +5,7 @@ Recognition does not grant permission or imply a configured runtime.
 from dataclasses import dataclass
 from types import MappingProxyType
 from standalone_identity import Capability
+from standalone_knowledge_policy import ACTIONS as KNOWLEDGE_ACTIONS
 
 @dataclass(frozen=True)
 class CommandSpec:
@@ -22,6 +23,7 @@ COMMANDS=MappingProxyType({
     "runtime-health":spec("runtime-health",Capability.RUNTIME_DIAGNOSTICS),
     "cloud-verify":spec("cloud-verify",Capability.CLIENT_CLOUD_VERIFY),
     "cloud-result":spec("cloud-result",Capability.CLIENT_CLOUD_VERIFY),
+    **{name:spec(name,Capability.KNOWLEDGE_STATUS) for name in sorted(KNOWLEDGE_ACTIONS)},
     **{name:spec(name,Capability.PROJECT,True,1) for name in
        ("status","builds","progress","digest","alerts","approvals","security")},
 })

@@ -16,6 +16,8 @@ from standalone_telemetry import InferenceStats
 from standalone_catalog import help_text, completions, PROJECT
 from standalone_cloud_presentation import cloud_action, cloud_notice, cloud_status_rows, cloud_snapshot_worker, cloud_verification_rows, cloud_verification_worker
 from standalone_capabilities import resolve
+from standalone_knowledge_policy import action as knowledge_action
+from standalone_knowledge_client import knowledge_worker
 from standalone_service_status import service_status
 from standalone_session_status import ready_label, project_state, session_status, verification_worker, readiness_role, status_rows, inference_probe, compact_rows
 
@@ -117,7 +119,7 @@ def project_worker(command, dispatch, events):
     finally:
         events.put(("project_finished",None))
 
-def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=None, runtime_dispatch=None, cloud_dispatch=None):
+def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=None, runtime_dispatch=None, cloud_dispatch=None, knowledge_dispatch=None):
     if os.name!="nt" or not sys.stdin.isatty() or not sys.stdout.isatty():
         print("Live view requires an interactive Windows console.",file=sys.stderr)
         return 2
@@ -147,7 +149,7 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
         print("Live view requires VT-enabled console output.",file=sys.stderr)
         return 2
     h=History()
-    h.add("SYSTEM",("Local inference + authorized read-only project reports. Reports are not saved or sent to the model. " if project_dispatch else "Local inference only; no cloud fallback or tools. ")+("Saved history enabled (plaintext on disk). Use /sessions or /new." if store else "No saved transcript."))
+    h.add("SYSTEM",("Local inference + authorized read-only project reports. Reports are not saved or sent to the model. " if project_dispatch else "Local inference only; no cloud fallback or tools. ")+("Knowledge status gateway configured; authorization unverified. Status reports are not saved or sent to the model. " if knowledge_dispatch else "")+("Saved history enabled (plaintext on disk). Use /sessions or /new." if store else "No saved transcript."))
     report_view=History()
     showing_report=False
     report_kind="project"
@@ -249,10 +251,10 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                 value=literal(value)[:width]
                 return "\x1b["+ROLE_COLORS[role]+"m"+value+"\x1b[0m" if color and role in ROLE_COLORS else value
             lines=[paint("PHREX","PHREX | CHROMA LIVE | "+core.MODEL),
-                   paint("SYSTEM","Session history | "+("Component readiness" if showing_components else (("Unsaved Neural Cloud status" if report_kind=="cloud" else ("Unsaved production diagnostics" if report_kind=="runtime" else "Unsaved project report")) if showing_report else ("Browsing" if h.scroll else "Live")))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
+                   paint("SYSTEM","Session history | "+("Component readiness" if showing_components else (("Unsaved Neural Cloud status" if report_kind=="cloud" else ("Unsaved production diagnostics" if report_kind=="runtime" else ("Unsaved knowledge status" if report_kind=="knowledge" else "Unsaved project report"))) if showing_report else ("Browsing" if h.scroll else "Live")))+" | "+clock_label(datetime.now().astimezone())),"-"*width]
             lines.extend(paint(role,text) for role,text in rows)
             lines.extend([""]*max(0,height-7-len(rows)))
-            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else (("READY | Neural Cloud status (unsaved)" if report_kind=="cloud" else ("READY | Production diagnostics (unsaved)" if report_kind=="runtime" else "READY | Project report (unsaved)")) if showing_report else ready_label(project_dispatch is not None,gateway_state))
+            status=f"PROCESSING | {monotonic()-started:.1f}s" if busy else (("READY | Neural Cloud status (unsaved)" if report_kind=="cloud" else ("READY | Production diagnostics (unsaved)" if report_kind=="runtime" else ("READY | Knowledge status (unsaved)" if report_kind=="knowledge" else "READY | Project report (unsaved)"))) if showing_report else ready_label(project_dispatch is not None,gateway_state))
             lines.extend([paint("PROCESSING" if busy else readiness_role(project_dispatch is not None,gateway_state),status),
                           paint("YOU","YOU > "+current[-max(1,width-6):]),
                           "Up/Down recall | PgUp/PgDn history | Esc exit"[:width],
@@ -305,6 +307,9 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     runtime_observation.record(value.status)
                     from standalone_runtime_presentation import diagnostic_rows
                     runtime_rows=diagnostic_rows(value)
+                    busy=False
+                elif kind=="knowledge_result":
+                    report_view.add("PHREX" if value.status=="ok" else "WARNING",value.title+"\n"+value.text)
                     busy=False
                 elif kind=="project_result":
                     gateway_state=project_state(value.status)
@@ -380,6 +385,16 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                         from standalone_runtime_client import read_snapshot
                         events.put(("runtime_result",read_snapshot(runtime_dispatch)))
                     active=Thread(target=runtime_worker,daemon=True); active.start(); continue
+                if knowledge_action(command) is not None:
+                    report_kind="knowledge"
+                    report_view.clear(); showing_report=True
+                    report_view.add("YOU",command)
+                    if knowledge_dispatch is None:
+                        report_view.add("WARNING","Knowledge status requires explicit --knowledge-port and a dedicated authorized service credential.")
+                        continue
+                    busy=True; started=monotonic()
+                    active=Thread(target=knowledge_worker,args=(command,knowledge_dispatch,events),daemon=True)
+                    active.start(); continue
                 if project_dispatch is not None and command.lower().split()[0] in PROJECT:
                     report_kind="project"
                     report_view.clear()
@@ -410,10 +425,11 @@ def run_live(args, core, natural_prompt, neural_command, *, project_dispatch=Non
                     component_rows=tuple((role,"\u2502 "+line) for role,line in status_rows(project_dispatch is not None,gateway_state,store is not None,result.text,model_state,getattr(args,"credential_source","not applicable"),inference_state))
                     component_rows+=(("SYSTEM","Production gateway: "+runtime_observation.label()),)
                     component_rows+=(("SYSTEM","Cloud verification gateway: "+("configured; use /cloud result" if cloud_dispatch is not None else "disabled")),)
+                    component_rows+=(("SYSTEM","Knowledge status gateway: "+("configured; authorization unverified" if knowledge_dispatch is not None else "disabled")),)
                     component_rows+=(("TELEMETRY","Last verification: "+(last_verified.isoformat(timespec="seconds") if last_verified else "not completed")),)
                     showing_components=True; continue
                 if command.lower().split()[0] in ("help","/help","/history"):
-                    h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None)+"\nProduction diagnostics: runtime-health, /cloud status (require --runtime-port). Cloud verification: /cloud verify, /cloud result (separate --cloud-port and credential). /cloud help for scope."); continue
+                    h.add("SYSTEM",help_text(command,live=True,projects=project_dispatch is not None,saved=store is not None,knowledge=knowledge_dispatch is not None)+"\nProduction diagnostics: runtime-health, /cloud status (require --runtime-port). Cloud verification: /cloud verify, /cloud result (separate --cloud-port and credential). /cloud help for scope."); continue
                 if command.lower()=="health":
                     result=service_status()
                     h.add("SYSTEM" if result.status=="ok" else "WARNING",result.text); continue
