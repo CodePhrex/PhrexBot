@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "baseline": {
+    "version": "2.12.0",
+    "architecture": "x64",
+    "source_commit": "eef5bade59fca0254e387ac73ed7625ba6aa7147",
+    "size": 18243033,
+    "sha256": "05b82d46ad331cc16bdc00de5c6332c1ef818df8ceefcd49c726553209b3a0da",
+    "digest_reference": "https://github.com/microsoft/winget-pkgs/blob/07e2da109d313e553f815a1f21927d5b62e4ad29/manifests/c/CloudBees/WindowsServiceWrapper/2.12.0.0/CloudBees.WindowsServiceWrapper.installer.yaml"
+  },
+  "candidate": {
+    "version": "2.15.0",
+    "architecture": "x64",
+    "source_commit": "944f999ca21ead4f0268f2934c6a704701565bba",
+    "filename": "WinSW-x64.exe",
+    "url": "https://github.com/winsw/winsw/releases/download/v2.15.0/WinSW-x64.exe",
+    "size": 18845338,
+    "sha256": "224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a",
+    "digest_reference": "https://github.com/winsw/winsw/releases/tag/v2.15.0",
+    "license": {
+      "filename": "LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/winsw/winsw/944f999ca21ead4f0268f2934c6a704701565bba/LICENSE.txt",
+      "size": 1158,
+      "sha256": "1cdf703c10a70e5973bf3acf2a5eeabe7746237155b92db2034aeae26fdf7802"
+    }
+  },
+  "installation_authorized": false,
+  "production_ready": false
+}

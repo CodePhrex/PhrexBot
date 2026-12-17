@@ -2,19 +2,37 @@
 import json
 import subprocess
 import threading
+import time
 from urllib.parse import urlencode
 from ci_sentinel import REPOSITORIES
 from ci_sentinel_diagnostics import MAX_LOG_BYTES, SHA
 
 class GhEvidence:
-    def __init__(self, executable):
+    def __init__(self, executable, request_budget=None, deadline_seconds=None):
+        if request_budget is not None and (type(request_budget) is not int or not 1<=request_budget<=200):
+            raise ValueError("invalid request budget")
+        if deadline_seconds is not None and (type(deadline_seconds) not in (int,float) or not 0<deadline_seconds<=600):
+            raise ValueError("invalid deadline")
         self.executable = str(executable)
         self.identities = {}
+        self.request_budget=request_budget
+        self.requests_used=0
+        self.deadline=None if deadline_seconds is None else time.monotonic()+deadline_seconds
+        self.halted=False
+
+    def exhausted(self):
+        return (self.halted or
+                (self.request_budget is not None and self.requests_used>=self.request_budget) or
+                (self.deadline is not None and time.monotonic()>=self.deadline))
 
     def _read(self, args, limit):
+        if self.exhausted():
+            raise ValueError("evidence budget exhausted")
+        self.requests_used+=1
+        timeout=40 if self.deadline is None else min(40,max(0.001,self.deadline-time.monotonic()))
         with subprocess.Popen([self.executable, *args], stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
-            timer = threading.Timer(40, lambda: p.kill() if p.poll() is None else None)
+            timer = threading.Timer(timeout, lambda: p.kill() if p.poll() is None else None)
             timer.start()
             try:
                 data = p.stdout.read(limit + 1)
@@ -22,6 +40,9 @@ class GhEvidence:
                     p.kill()
                     raise ValueError("response budget exceeded")
                 if p.wait(timeout=5) or not data.strip():
+                    # Budgeted discovery stops on transport failure, including throttling.
+                    if self.request_budget is not None or self.deadline is not None:
+                        self.halted=True
                     raise ValueError("response unavailable")
                 return data
             finally:

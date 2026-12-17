@@ -2,7 +2,7 @@ from severity import indicator
 from navigation import destination
 from personality import describe
 from templates import template_for
-from emoji import command_emoji
+from emoji import command_emoji, STATUS_ICONS, status_icon
 import re
 from links import github_link
 from datetime import datetime, timezone
@@ -14,10 +14,7 @@ def escape_slack(value):
 
 def report_symbol(state, command):
     if command == "status":
-        if state == "Open pull requests present":
-            return EMOJI["pending"]
-        if state == "No open pull requests":
-            return ":information_source:"
+        return status_icon(state)
     if command == "alerts":
         if state.endswith("none returned"):
             return ":information_source:"
@@ -30,7 +27,7 @@ def project_links(url, command):
         match = re.fullmatch(r"https://github\.com/CodePhrex/([A-Za-z0-9_.-]+)", url)
         if not match or match.group(1) in {".", ".."}:
             return ""
-        return f"\n*Explore:* <{url}/pulls|Pull requests> · <{url}/actions|CI workflows>"
+        return f"\n*Explore:* {STATUS_ICONS['pulls']} <{url}/pulls|Pull requests> · {STATUS_ICONS['workflows']} <{url}/actions|CI workflows>"
     return ""
 
 def workflow_links(url, state, command):
@@ -68,10 +65,10 @@ def status_summary(lines):
     if not sum(counts.values()):
         return None
     return {"type": "section", "fields": [
-        {"type": "plain_text", "text": f"Projects reported\n{sum(counts.values())}"},
-        {"type": "plain_text", "text": f"Open PRs present\n{counts['open']}"},
-        {"type": "plain_text", "text": f"No open PRs\n{counts['clear']}"},
-        {"type": "plain_text", "text": f"Other / unavailable\n{counts['unknown']}"}]}
+        {"type": "plain_text", "text": f"{STATUS_ICONS['projects']} Projects reported\n{sum(counts.values())}"},
+        {"type": "plain_text", "text": f"{STATUS_ICONS['open']} Open PRs present\n{counts['open']}"},
+        {"type": "plain_text", "text": f"{STATUS_ICONS['clear']} No open PRs\n{counts['clear']}"},
+        {"type": "plain_text", "text": f"{STATUS_ICONS['unknown']} Other / unavailable\n{counts['unknown']}"}]}
 
 def digest_circuit(output):
     """Frame the digest while preserving native repository navigation and metadata."""
@@ -104,9 +101,35 @@ def blocks(text, command='help'):
             if indicator(match.group(2), command) and len(output) < 45:
                 output.append({"type": "context", "elements": [{"type": "mrkdwn", "text": symbol + " Workflow result"}]})
         else:
+            if command == "status" and re.fullmatch(r"[\w.-]+: Data unavailable", line):
+                line = STATUS_ICONS["unknown"] + " " + line.replace(": Data unavailable", ": " + describe("Data unavailable",command))
             output.append({"type": "section", "text": {"type": "plain_text", "text": (line.replace(": Data unavailable", ": " + describe("Data unavailable", command)) if re.fullmatch(r"[\w.-]+: Data unavailable", line) else line)[:2900] or " "}})
     if len(lines) > 20:
         output.append({"type": "section", "text": {"type": "plain_text", "text": "Additional rows omitted; filter by project."}})
     output.append({"type": "context", "elements": [{"type": "plain_text", "text": DIVISION.upper() + " | " + classification}]})
     output.append({"type": "context", "elements": [{"type": "mrkdwn", "text": command_emoji(command) + " " + TAGLINE}, {"type": "plain_text", "text": "Read-only snapshot | " + datetime.now(timezone.utc).isoformat(timespec="seconds")}]})
     return digest_circuit(output) if command == 'digest' else output
+
+
+def status_payload(text, command):
+    """Color status reports without moving interactive controls into attachments."""
+    from chroma import COLORS
+    from visual_presentation import context
+    if command.strip().lower().split()[:1] != ["status"]:
+        raise ValueError("Expected status command")
+    prepared=blocks(text,"status")
+    # Convert only repository navigation buttons into equivalent trusted inline
+    # links. All other renderers retain their existing interactive layout.
+    for block in prepared:
+        accessory=block.pop("accessory",None)
+        if accessory is not None:
+            url=accessory.get("url","")
+            if re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",url) and not any(p in {".",".."} for p in url.split("/")[-2:]):
+                block["text"]["text"]+="\n"+STATUS_ICONS["repository"]+" <"+url+"|Open repository>"
+            else:
+                # Never discard a control or transform an unexpected destination.
+                return {"text":text,"blocks":blocks(text,"status"),"response_type":"ephemeral"}
+    # Explicit attachment avoids duplicate visible top-level text.
+    return {"attachments":[{"color":COLORS["operational"],
+            "fallback":text,"blocks":[context("🔵 Operational Intelligence"),*prepared]}],
+            "response_type":"ephemeral","unfurl_links":False,"unfurl_media":False}

@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from neural_memory import NeuralMemory
 
-ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox", "search", "learn"}
+ACTIONS = {"teach", "remember", "recall", "knowledge", "memory", "forget", "correct", "ingest", "documents", "inbox", "search", "learn", "master", "brilliance", "nexus", "experience"}
 
 
 def memory_command(question, body, team, administrators):
@@ -20,19 +20,53 @@ def memory_command(question, body, team, administrators):
     path = os.getenv("PHREX_MEMORY_DB", "")
     if not path or not Path(path).is_absolute():
         return "Neural Memory disabled: absolute PHREX_MEMORY_DB required."
-    if action == "learn" and os.getenv("PHREX_LEARNING_OBJECTIVES_ENABLED") != "1":
+    if action in {"learn", "master", "brilliance"} and os.getenv("PHREX_LEARNING_OBJECTIVES_ENABLED") != "1":
         return "Learning objectives disabled."
+    if action == "nexus" and os.getenv("PHREX_NEXUS_ENABLED") != "1":
+        return "Neural Nexus disabled."
+    if action == "experience" and os.getenv("PHREX_EXPERIENCE_ENABLED") != "1":
+        return "Experiential Intelligence disabled."
     try:
         memory = NeuralMemory(path)
         scope = team + ":" + user
+        if action == "experience":
+            from experience_commands import experience_command
+            return experience_command(memory,scope,arg)
+        if action == "nexus":
+            from nexus_commands import nexus_command
+            return nexus_command(memory,scope,arg)
+        if action in {"master","brilliance"}:
+            from brilliance_unified import unified
+            return unified(memory,scope,action,arg)
         if action == "learn":
+            if arg.lower().split()[:1] in [["candidates"], ["review"], ["approve"], ["reject"], ["sources"]]:
+                from research_commands import research_command
+                return research_command(memory, arg, body, team, administrators)
+            if arg.lower().split()[:1] == ["assess"]:
+                from brilliance_assessment import assessment_report
+                return assessment_report(memory, scope, arg)
+            if arg.lower().split()[:1] == ["verify"]:
+                from brilliance_evidence import comparison_report
+                return comparison_report(memory, scope, arg)
+            if arg.lower().split()[:1] == ["coverage"]:
+                from brilliance_coverage import coverage_report
+                return coverage_report(memory, scope, arg)
+            if arg.lower().split()[:1] == ["enroll"]:
+                from brilliance_enrollment import enrollment_command
+                return enrollment_command(memory, scope, arg)
+            if arg.lower().split()[:1] == ["plan"]:
+                from brilliance_curriculum import preview
+                return preview(arg[4:].strip())
             from learning_objectives import LearningObjectives
             jobs = LearningObjectives(memory)
             if arg.lower() in ("", "status"):
-                rows = jobs.inventory(scope, limit=100)
-                return "Learning objectives: " + str(sum(r["state"] == "queued" for r in rows)) + " queued; " + str(sum(r["state"] == "cancelled" for r in rows)) + " cancelled. Research execution unavailable."
+                from learning_status import inventory
+                rows = inventory(memory, scope, limit=100)
+                states = ("queued", "running", "retry", "exhausted", "quarantined", "published", "rejected", "cancelled", "completed_without_candidate")
+                return "Learning objectives: " + "; ".join(str(sum(r["state"] == s for r in rows)) + " " + s for s in states) + ". Research execution " + ("configured; runtime unverified." if os.getenv("PHREX_RESEARCH_EXECUTION_ENABLED") == "1" else "unavailable.")
             if arg.lower() == "history":
-                rows = jobs.inventory(scope, limit=10)
+                from learning_status import inventory
+                rows = inventory(memory, scope, limit=10)
                 return ("Learning objectives:\n" + "\n".join(r["id"] + " | " + r["state"] + " | " + r["subject"][:100] for r in rows)) if rows else "No learning objectives."
             match = re.fullmatch(r"cancel ([a-f0-9]{32})", arg)
             if match:

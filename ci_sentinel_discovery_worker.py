@@ -20,10 +20,15 @@ def cycle(path, api, job_policy, after=0, limit=5):
             (SELECT 1 FROM ci_replacement_evidence e WHERE e.repository=i.repository
              AND e.run_id=i.run_id AND e.attempt=i.attempt AND e.head_sha=i.head_sha)
             ORDER BY i.rowid LIMIT ?""",(after,limit)).fetchall()
-    result=dict(scanned=0,recorded=0,unverified=0,skipped=0,errors=0,next_cursor=0)
+    result=dict(scanned=0,recorded=0,unverified=0,skipped=0,errors=0,next_cursor=after,budget_exhausted=False)
     for row in rows:
+        if callable(getattr(api,"exhausted",None)) and api.exhausted() is True:
+            result["budget_exhausted"]=True
+            break
         item=dict(row)
-        result["next_cursor"]=item.pop("cursor")
+        cursor=item.pop("cursor")
+        previous_cursor=result["next_cursor"]
+        result["next_cursor"]=cursor
         result["scanned"]+=1
         try:
             repo=item["repository"]
@@ -48,6 +53,12 @@ def cycle(path, api, job_policy, after=0, limit=5):
                 result["unverified"]+=1
         except Exception:
             result["errors"]+=1
-    if len(rows)<limit:
+        finally:
+            if callable(getattr(api,"exhausted",None)) and api.exhausted() is True:
+                result["budget_exhausted"]=True
+                result["next_cursor"]=previous_cursor
+    if callable(getattr(api,"exhausted",None)) and api.exhausted() is True:
+        result["budget_exhausted"]=True
+    if not result["budget_exhausted"] and len(rows)<limit:
         result["next_cursor"]=0
     return result

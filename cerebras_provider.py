@@ -18,6 +18,18 @@ class CerebrasProvider:
     def answer(self, question, *, user_id, team_id, expected_team, administrators, public_approved=False):
         if public_approved is not True or not expected_team or team_id != expected_team or not user_id or user_id == "*" or user_id not in administrators:
             raise PermissionError("Cloud intelligence not authorized")
+        return self._answer_public(question)
+
+    def verify_client(self, authorization, principal):
+        """Internal fixed-prompt probe; no Slack identity or arbitrary question."""
+        from standalone_client_cloud_policy import require_client_probe, PROBE_PROMPT
+        require_client_probe(authorization, principal)
+        if self.quota is None:
+            raise PermissionError("Quota-controlled provider required")
+        return self._answer_public(PROBE_PROMPT)
+
+    def _answer_public(self, question):
+        # Called only after one of the explicit authorization paths above.
         from adaptive_routing import classify
         canonical = question.strip().lower().rstrip(".!? ") if isinstance(question, str) else ""
         if not canonical or len(canonical) > 4000 or not classify(canonical)[1] or classify(canonical)[0] != canonical:

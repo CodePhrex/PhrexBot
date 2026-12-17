@@ -6,13 +6,33 @@ COLORS = MappingProxyType({
     "operational": "#006CFF", "success": "#22C55E", "neural": "#8B5CF6",
     "warning": "#EAB308", "transition": "#F97316", "critical": "#EF4444",
     "sentinel": "#00D9FF", "neutral": "#94A3B8",
+    "memory": "#8B5CF6", "brilliance": "#38BDF8", "nexus": "#00D9FF",
+    "experience": "#14B8A6",
+    "system": "#94A3B8", "processing": "#EAB308", "cloud": "#448AFF",
 })
 LABELS = MappingProxyType({
     "operational": "🔵 Operational Intelligence", "success": "🟢 Success",
     "neural": "🟣 Neural Intelligence", "warning": "🟡 Warning",
     "transition": "🟠 Transition", "critical": "🔴 Critical",
     "sentinel": "🔷 CI Sentinel", "neutral": "⚪ Information",
+    "memory": "🟣 Neural Memory", "brilliance": "🔵 Phrex Brilliance",
+    "nexus": "🔷 Neural Nexus", "experience": "🟢 Experiential Intelligence",
+    "system": "SYSTEM", "processing": "PROCESSING", "cloud": "NEURAL CLOUD",
 })
+
+def provider_tone(tier):
+    return {"Neural Core":"neural","Neural Cloud":"cloud","Neural Lite":"operational",
+            "Operational Intelligence":"operational"}.get(tier)
+
+def lifecycle_tone(event):
+    """Presentation only: map an explicit runtime event, not message content."""
+    return {"online":"success","offline":"warning","interrupted":"critical",
+            "recovered":"success"}.get(event,"system")
+
+def sentinel_delivery_tone(state):
+    """Delivery status is not a repair outcome."""
+    return {"sent":"success","rate_limited":"warning","uncertain":"warning",
+            "idle":"neutral"}.get(state,"sentinel")
 
 def accent(payload, tone):
     """Wrap prepared message blocks, keeping text fallback and delivery scope.
@@ -57,4 +77,14 @@ def command_tone(text):
                     "security","tasks","dashboard","health","providers","metrics",
                     "diagnostics","performance","history","queue","executing"):
         return "operational"
+    if parts[0] in ("teach","remember","recall","correct","forget","knowledge","memory","ingest","documents","inbox","search"):
+        return "memory"
+    if parts[0] in ("learn","master","brilliance"):
+        return "brilliance"
+    if parts[0] == "nexus":
+        return "nexus"
+    if parts[0] == "experience":
+        return "experience"
+    if parts[0] == "explain":
+        return "neural"
     return None

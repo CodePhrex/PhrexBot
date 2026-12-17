@@ -17,3 +17,118 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests
+      - name: Build review-only app source candidate
+        if: runner.os == 'Linux'
+        run: python release_source_candidate.py --output phrex-app-source-candidate.zip
+      - name: Upload review-only app source candidate
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phrex-app-source-candidate-${{ github.sha }}
+          path: phrex-app-source-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Select Windows Python 3.13 runtime
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.17'
+          architecture: 'x64'
+      - name: Resolve binary-only Windows runtime dependencies
+        if: runner.os == 'Windows'
+        run: |
+          python -c "from release_wheelhouse import materialize_requirements; import os; materialize_requirements('.phrex-runtime-requirements.txt', os.environ['GITHUB_SHA'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip download --only-binary=:all: -r .phrex-runtime-requirements.txt --dest runtime-candidate/wheels
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python release_wheelhouse.py --wheelhouse runtime-candidate/wheels --requirements .phrex-runtime-requirements.txt --output runtime-candidate --commit "$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Validate offline Python 3.13 runtime and regression suite
+        if: runner.os == 'Windows'
+        run: |
+          python -m venv .candidate-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.candidate-runtime\Scripts\python.exe -m pip install --no-index --find-links runtime-candidate/wheels --require-hashes -r runtime-candidate/requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.candidate-runtime\Scripts\python.exe -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.candidate-runtime\Scripts\python.exe -m unittest discover -s tests
+      - name: Upload review-only Windows runtime dependency candidate
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phrex-windows-python313-runtime-candidate-${{ github.sha }}
+          path: runtime-candidate/
+          if-no-files-found: error
+          retention-days: 14
+  assemble-staging-candidate:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: phrex-app-source-candidate-${{ github.sha }}
+          path: assembly/source
+      - uses: actions/download-artifact@v4
+        with:
+          name: phrex-windows-python313-runtime-candidate-${{ github.sha }}
+          path: assembly/runtime
+      - name: Fetch exact pinned wrapper and license (never execute)
+        run: |
+          mkdir -p assembly/wrapper
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --output assembly/wrapper/WinSW-x64.exe https://github.com/winsw/winsw/releases/download/v2.15.0/WinSW-x64.exe
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 30 --output assembly/wrapper/LICENSE.txt https://raw.githubusercontent.com/winsw/winsw/944f999ca21ead4f0268f2934c6a704701565bba/LICENSE.txt
+      - name: Verify and assemble review-only Windows staging archive
+        run: python release_integrated_candidate.py --source assembly/source/phrex-app-source-candidate.zip --runtime assembly/runtime --wrapper assembly/wrapper --output phrex-windows-staging-candidate.zip --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phrex-windows-staging-candidate-${{ github.sha }}
+          path: phrex-windows-staging-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
+  validate-final-staging:
+    needs: assemble-staging-candidate
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.17'
+          architecture: 'x64'
+      - uses: actions/download-artifact@v4
+        with:
+          name: phrex-windows-staging-candidate-${{ github.sha }}
+          path: final-input
+      - name: Independently verify and unpack reviewed archive
+        run: python release_final_candidate.py stage --archive final-input/phrex-windows-staging-candidate.zip --output final-stage --commit "$env:GITHUB_SHA"
+      - name: Exercise extracted app with a clean offline runtime
+        run: |
+          python -m venv .final-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.final-runtime\Scripts\python.exe -m pip install --no-index --find-links final-stage/runtime/wheels --require-hashes -r final-stage/runtime/requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.final-runtime\Scripts\python.exe -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.final-runtime\Scripts\python.exe -I release_final_smoke.py --stage final-stage --archive final-input/phrex-windows-staging-candidate.zip --commit "$env:GITHUB_SHA" --output ci-acceptance.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Fetch pinned official Python installer component (never execute)
+        run: |
+          curl.exe --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --output python-3.13.17-amd64.exe https://www.python.org/ftp/python/3.13.17/python-3.13.17-amd64.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package verified final review candidate
+        run: python release_final_candidate.py package --archive final-input/phrex-windows-staging-candidate.zip --installer python-3.13.17-amd64.exe --report ci-acceptance.json --commit "$env:GITHUB_SHA" --output phrex-windows-final-candidate.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phrex-windows-final-candidate-${{ github.sha }}
+          path: phrex-windows-final-candidate.zip
+          if-no-files-found: error
+          retention-days: 14

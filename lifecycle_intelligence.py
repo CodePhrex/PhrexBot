@@ -7,6 +7,7 @@ from time import monotonic
 from uuid import uuid4
 from threading import Thread
 from runtime_paths import data_root
+from chroma import COLORS, lifecycle_tone
 
 CHANNEL = "C0CM8QC7601"
 STYLES = {
@@ -31,7 +32,8 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 def payload(event, session, elapsed, configured, repositories, controlled):
-    title, color = STYLES[event]
+    title, _ = STYLES[event]
+    color = COLORS[lifecycle_tone(event)].lower()
     facts = [("Session", session[-4:]), ("Timestamp (UTC)", timestamp()),
              ("Runtime", "Windows service" if controlled else "Interactive"),
              ("Session elapsed", f"{max(0,int(elapsed))}s"),
@@ -50,7 +52,10 @@ def payload(event, session, elapsed, configured, repositories, controlled):
     blocks = [{"type":"header","text":{"type":"plain_text","text":title}},
               {"type":"section","text":{"type":"plain_text","text":description}},
               {"type":"section","fields":[{"type":"plain_text","text":k+": "+v} for k,v in facts]}]
-    return {"text":title+" — "+description, "attachments":[{"color":color,"blocks":blocks}],
+    # A top-level text string renders above attachment blocks and duplicates the notice.
+    # Keep the fallback inside the attachment for clients without rich rendering.
+    fallback = "\n".join([title, description, *(k+": "+v for k,v in facts)])
+    return {"attachments":[{"color":color,"fallback":fallback,"blocks":blocks}],
             "unfurl_links":False,"unfurl_media":False,"mrkdwn":False}
 
 class Lifecycle:
