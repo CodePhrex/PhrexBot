@@ -48,7 +48,7 @@ class LocalIntelligence:
             raise ValueError('Evidence exceeds context limit')
         from provider_audit import model_selected
         model_selected(self.model, self.lightweight)
-        with admission() as residency:
+        with admission(self.model) as residency:
             if self.lightweight and residency == "5m":
                 residency = "10m"
             deadline = monotonic() + 180

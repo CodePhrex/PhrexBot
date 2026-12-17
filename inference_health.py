@@ -90,8 +90,8 @@ def probe(*, user, team, expected_team, administrators, model):
         return "AI inference: diagnostic already running"
     start = time.monotonic()
     try:
-        with admission() as residency:
-            with requests.post("http://127.0.0.1:11434/api/chat", json={"model": model, "keep_alive": residency, "stream": False, "messages": [{"role": "user", "content": "Reply with the word ready."}], "options": {"num_predict": 16}}, timeout=(3, 90), allow_redirects=False) as response:
+        with admission(model) as residency:
+            with requests.post("http://127.0.0.1:11434/api/chat", json={"model": model, "keep_alive": residency, "stream": False, "messages": [{"role": "user", "content": "Reply with the word ready."}], "options": {"num_predict": 16, "num_ctx": 2048}}, timeout=(3, 90), allow_redirects=False) as response:
                 if response.status_code != 200:
                     return record(model, "unavailable")
                 payload = response.json()
