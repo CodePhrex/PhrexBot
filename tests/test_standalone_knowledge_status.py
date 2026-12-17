@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 from gateway_auth import credential_digest, new_credential
 from standalone_cli import connected, main, offline
 from standalone_commands import CommandResult
+from standalone_capabilities import COMMANDS, resolve
 from standalone_dispatch import Dispatcher
 from standalone_identity import Authorization, Capability, Grant, Principal, Realm
 from standalone_knowledge_client import KnowledgeClient, knowledge_worker
@@ -103,7 +104,10 @@ class KnowledgeStatusTests(unittest.TestCase):
         dispatch=Dispatcher(Authorization([Grant(p,Capability.RUNTIME_DIAGNOSTICS)]),knowledge_snapshot=self.snapshot)
         for wire in ACTIONS:
             self.assertEqual(dispatch.execute(p,wire).status,"denied")
-            self.assertEqual(offline(wire).status,"denied")
+            self.assertEqual(offline(wire).status,"unavailable")
+            self.assertNotIn(wire,COMMANDS)
+            self.assertIsNone(resolve(wire))
+            self.assertEqual(resolve(wire,knowledge=True)[0].capability,Capability.KNOWLEDGE_STATUS)
         auth=Authorization([Grant(self.credential.principal,Capability.KNOWLEDGE_STATUS)])
         dispatch=Dispatcher(auth,knowledge_snapshot=self.snapshot)
         for denied in ["nexus link A supports B confirm","teach DNS | secret","learn Linux","master Linux confirm",

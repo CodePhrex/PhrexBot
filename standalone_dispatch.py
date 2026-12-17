@@ -50,7 +50,7 @@ class Dispatcher:
         denied=CommandResult("denied","PHREX | Access denied","critical","Command not authorized.")
         if type(principal) is not Principal:
             return denied
-        resolved=resolve(command)
+        resolved=resolve(command,knowledge=self._knowledge_snapshot is not None)
         if resolved is None:
             return CommandResult("unavailable","PHREX | Command unavailable","warning","Unsupported command or syntax.")
         spec,args=resolved
@@ -69,7 +69,7 @@ class Dispatcher:
         if spec.action=="runtime-health":
             return runtime_health(self._runtime_snapshot, remaining=self._runtime_remaining)
         if spec.action in ("help","capabilities"):
-            entries=tuple(e for e in available(self._authorization,principal,connected=self._connected)
+            entries=tuple(e for e in available(self._authorization,principal,connected=self._connected,knowledge=self._knowledge_snapshot is not None)
                           if (e.action!="runtime-health" or self._runtime_snapshot is not None)
                           and (e.action not in ("cloud-verify","cloud-result") or self._cloud_job is not None)
                           and (e.action not in KNOWLEDGE_ACTIONS or self._knowledge_snapshot is not None))
