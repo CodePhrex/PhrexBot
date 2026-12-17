@@ -52,6 +52,11 @@ GROUPS.append(["Experiential Intelligence — administrator", [
 ["experience retrieve QUERY","Retrieve approved scoped lessons.","experience retrieve recovery","Relevant reviewed lessons."]
 ]])
 
+GROUPS[1][1].extend([
+    ["health cloud", "Explicitly granted administrator: probe one cloud provider; may consume quota.", "health cloud", "Cloud diagnostic started or unavailable."],
+    ["health cloud result", "Explicitly granted administrator: retrieve your cloud diagnostic in this runtime.", "health cloud result", "Running, observed cloud result, or no result."]
+])
+
 from textwrap import wrap
 from html import escape
 from circuit_presentation import console, module

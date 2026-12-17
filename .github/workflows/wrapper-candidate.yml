@@ -1,0 +1,40 @@
+name: Review-only wrapper candidate
+on:
+  pull_request:
+    paths:
+      - 'deploy/windows/wrapper-candidate.json'
+      - 'release_wrapper_candidate.py'
+      - 'tests/test_release_wrapper_candidate.py'
+      - '.github/workflows/wrapper-candidate.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/windows/wrapper-candidate.json'
+      - 'release_wrapper_candidate.py'
+      - 'tests/test_release_wrapper_candidate.py'
+      - '.github/workflows/wrapper-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-wrapper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_release_wrapper_candidate.py
+      - name: Fetch pinned release and license (never execute executable)
+        run: |
+          mkdir wrapper-candidate
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --output wrapper-candidate/WinSW-x64.exe https://github.com/winsw/winsw/releases/download/v2.15.0/WinSW-x64.exe
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 30 --output wrapper-candidate/LICENSE.txt https://raw.githubusercontent.com/winsw/winsw/944f999ca21ead4f0268f2934c6a704701565bba/LICENSE.txt
+          python release_wrapper_candidate.py --directory wrapper-candidate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phrex-review-only-winsw-2.15.0-x64-${{ github.sha }}
+          path: wrapper-candidate/
+          if-no-files-found: error
+          retention-days: 14

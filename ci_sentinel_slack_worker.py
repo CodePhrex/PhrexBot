@@ -8,6 +8,9 @@ from ci_sentinel import IncidentStore
 from ci_sentinel_outbox import SlackOutbox, CHANNEL
 from ci_sentinel_lifecycle_worker import cycle as lifecycle_cycle
 from circuit_presentation import console, module
+from chroma import sentinel_delivery_tone
+from standalone_chroma import role_line
+import sys
 
 def notification_blocks(text):
     # Delivery-only styling: original outbox text and acknowledgement remain authoritative.
@@ -29,6 +32,13 @@ def notification_blocks(text):
         return []
     return [{'type':'rich_text','elements':[{'type':'rich_text_preformatted','elements':[{'type':'text','text':p}]}]} for p in chunks]
 
+
+def delivery_line(kind, state, *, color=False):
+    if kind not in ("delivery","lifecycle"):
+        raise ValueError("Unknown Sentinel notification kind")
+    tone=sentinel_delivery_tone(state)
+    role={"success":"SUCCESS","warning":"WARNING"}.get(tone,"SENTINEL")
+    return role_line(role, f"CI Sentinel {kind}: {state}", color)
 
 def acceptance(send):
     """One labeled transport probe; never creates or modifies incidents."""
@@ -67,11 +77,11 @@ def main():
     while True:
         result=outbox.dispatch_one(send)
         if result!="idle":
-            print("CI Sentinel delivery:",result,flush=True)
+            print(delivery_line("delivery",result,color=sys.stdout.isatty() and "NO_COLOR" not in os.environ),flush=True)
         # Each queue gets one delivery opportunity; neither can starve the other.
         lifecycle=lifecycle_cycle(path,send)
         if lifecycle["enqueued"] or lifecycle["delivery"]!="idle":
-            print("CI Sentinel lifecycle:",lifecycle["enqueued"],lifecycle["delivery"],flush=True)
+            print(delivery_line("lifecycle",lifecycle["delivery"],color=sys.stdout.isatty() and "NO_COLOR" not in os.environ)+f" | enqueued={lifecycle['enqueued']}",flush=True)
         time.sleep(2 if result=="idle" and lifecycle["delivery"]=="idle" else .25)
 
 if __name__=="__main__":

@@ -7,6 +7,7 @@ from time import monotonic
 from uuid import uuid4
 from threading import Thread
 from runtime_paths import data_root
+from chroma import COLORS, lifecycle_tone
 
 CHANNEL = "C0CM8QC7601"
 STYLES = {
@@ -31,7 +32,8 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 def payload(event, session, elapsed, configured, repositories, controlled):
-    title, color = STYLES[event]
+    title, _ = STYLES[event]
+    color = COLORS[lifecycle_tone(event)].lower()
     facts = [("Session", session[-4:]), ("Timestamp (UTC)", timestamp()),
              ("Runtime", "Windows service" if controlled else "Interactive"),
              ("Session elapsed", f"{max(0,int(elapsed))}s"),
