@@ -63,8 +63,8 @@ class LifecycleOutbox:
         with closing(sqlite3.connect(self.path)) as db,db:
             cur=db.execute("""UPDATE ci_lifecycle_outbox SET state=?,slack_ts=?,
                 next_at=?,token=NULL,lease_until=0 WHERE repository=? AND run_id=?
-                AND attempt=? AND head_sha=? AND event=? AND state='sending' AND token=?""",
-                (state,ts,self.clock()+delay,*self.key(item),item["token"]))
+                AND attempt=? AND head_sha=? AND event=? AND state='sending' AND token=? AND lease_until>?""",
+                (state,ts,self.clock()+delay,*self.key(item),item["token"],self.clock()))
             return state if cur.rowcount==1 else "uncertain"
 
     def render(self,item):
