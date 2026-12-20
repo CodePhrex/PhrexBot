@@ -166,3 +166,12 @@ class LifecycleOutboxTests(unittest.TestCase):
         self.assertEqual(self.q.dispatch_one(send),"sent")
         self.assertNotIn("Newer attempt succeeded",send.call_args.args[1])
         self.assertNotIn("Recorded successful replacement",send.call_args.args[1])
+
+    def test_expired_receipt_without_second_claim_is_uncertain(self):
+        self.q.enqueue(*self.key,"review_required")
+        item=self.q.claim()
+        self.now+=121
+        self.assertEqual(self.q.finish(item,"sent","late"),"uncertain")
+        self.assertIsNone(self.q.claim())
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state,slack_ts FROM ci_lifecycle_outbox").fetchone(),("uncertain",None))
