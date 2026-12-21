@@ -184,3 +184,14 @@ class LifecycleOutboxTests(unittest.TestCase):
         self.assertIsNone(self.q.claim())
         with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(db.execute("SELECT state,slack_ts FROM ci_lifecycle_outbox").fetchone(),("uncertain",None))
+
+    def test_restart_quarantines_abandoned_delivery(self):
+        self.q.enqueue(*self.key,"review_required")
+        self.assertIsNotNone(self.q.claim())
+        self.now+=121
+        restarted=LifecycleOutbox(self.path,lambda:self.now)
+        send=Mock()
+        self.assertEqual(restarted.dispatch_one(send),"idle")
+        send.assert_not_called()
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state,token FROM ci_lifecycle_outbox").fetchone(),("uncertain",None))
