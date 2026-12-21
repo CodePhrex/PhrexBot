@@ -1,4 +1,5 @@
 """Durable, deduplicated lifecycle notifications; trusted producers only."""
+import re
 import sqlite3
 import time
 import uuid
@@ -125,7 +126,7 @@ class LifecycleOutbox:
             return self.finish(item,"uncertain")
         if isinstance(result,dict):
             ts=result.get("ts")
-            if result.get("ok") is True and result.get("channel")==CHANNEL and isinstance(ts,str) and ts:
+            if result.get("ok") is True and result.get("channel")==CHANNEL and isinstance(ts,str) and re.fullmatch(r"[0-9]{1,20}\.[0-9]{6}",ts):
                 return self.finish(item,"sent",ts)
             if result.get("ok") is False and result.get("error")=="ratelimited":
                 try:
