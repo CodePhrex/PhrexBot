@@ -54,7 +54,7 @@ class LifecycleWorkerTests(unittest.TestCase):
         self.assertEqual(self.events(),{"recovered"})
 
     def test_cycle_delivery(self):
-        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.000002"})
         self.assertEqual(cycle(self.path,send),{"enqueued":1,"delivery":"sent"})
         self.assertEqual(cycle(self.path,send),{"enqueued":0,"delivery":"idle"})
         send.assert_called_once()
@@ -72,7 +72,7 @@ class LifecycleWorkerTests(unittest.TestCase):
             db.execute("UPDATE ci_repair SET state='blocked'")
         self.assertEqual(reconcile(self.path),1)
         out=LifecycleOutbox(self.path)
-        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.000002"})
         self.assertEqual(out.dispatch_one(send),"sent")
         self.add_replacement()
         self.assertEqual(reconcile(self.path),1)

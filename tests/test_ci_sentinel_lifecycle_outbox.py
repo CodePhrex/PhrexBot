@@ -31,12 +31,12 @@ class LifecycleOutboxTests(unittest.TestCase):
 
     def test_confirmed_delivery(self):
         self.q.enqueue(*self.key,"dispatched")
-        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.000002"})
         self.assertEqual(self.q.dispatch_one(send),"sent")
         self.assertEqual(self.q.dispatch_one(send),"idle")
         send.assert_called_once()
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("SELECT state,slack_ts FROM ci_lifecycle_outbox").fetchone(),("sent","1.2"))
+            self.assertEqual(db.execute("SELECT state,slack_ts FROM ci_lifecycle_outbox").fetchone(),("sent","1.000002"))
 
     def test_rate_limit_delay_and_ceiling(self):
         self.q.enqueue(*self.key,"blocked")
@@ -79,7 +79,7 @@ class LifecycleOutboxTests(unittest.TestCase):
                 decision_reason,failure_classification) VALUES(?,?,?,?,'blocked',?,?)""",
                 (*self.key,"authorization_denied","test_failure"))
         self.q.enqueue(*self.key,"blocked")
-        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.000002"})
         self.assertEqual(self.q.dispatch_one(send),"sent")
         body=send.call_args.args[1]
         self.assertIn("Repair authorization denied",body)
@@ -89,7 +89,7 @@ class LifecycleOutboxTests(unittest.TestCase):
 
     def test_legacy_missing_metadata(self):
         self.q.enqueue(*self.key,"blocked")
-        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.000002"})
         self.assertEqual(self.q.dispatch_one(send),"sent")
         self.assertIn("Not recorded / unverified",send.call_args.args[1])
 
@@ -108,7 +108,7 @@ class LifecycleOutboxTests(unittest.TestCase):
                 decision_reason,failure_classification) VALUES(?,?,?,?,'blocked',?,?)""",
                 (self.key[0],self.key[1],2,self.key[3],"authorization_denied","test_failure"))
         self.q.enqueue(*self.key,"blocked")
-        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.000002"})
         self.assertEqual(self.q.dispatch_one(send),"sent")
         self.assertNotIn("Repair authorization denied",send.call_args.args[1])
         self.assertIn("Not recorded / unverified",send.call_args.args[1])
@@ -124,7 +124,7 @@ class LifecycleOutboxTests(unittest.TestCase):
             db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (*self.key,124,1,"b"*40,9,7,"2026-01-03"))
         self.q.enqueue(*self.key,"blocked")
-        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.000002"})
         self.assertEqual(self.q.dispatch_one(send),"sent")
         body=send.call_args.args[1]
         self.assertIn("Newer attempt succeeded (attempt 2)",body)
@@ -143,7 +143,7 @@ class LifecycleOutboxTests(unittest.TestCase):
             db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (*self.key,124,1,"<!channel>",9,7,"2026-01-03"))
         self.q.enqueue(*self.key,"blocked")
-        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.000002"})
         self.assertEqual(self.q.dispatch_one(send),"sent")
         body=send.call_args.args[1]
         self.assertNotIn("SECRET_RAW_LOG",body)
@@ -162,7 +162,47 @@ class LifecycleOutboxTests(unittest.TestCase):
             db.execute("INSERT INTO ci_replacement_evidence VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (*other,124,1,"b"*40,9,7,"2026-01-03"))
         self.q.enqueue(*self.key,"blocked")
-        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.2"})
+        send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":"1.000002"})
         self.assertEqual(self.q.dispatch_one(send),"sent")
         self.assertNotIn("Newer attempt succeeded",send.call_args.args[1])
         self.assertNotIn("Recorded successful replacement",send.call_args.args[1])
+
+    def test_expired_receipt_without_second_claim_is_uncertain(self):
+        self.q.enqueue(*self.key,"review_required")
+        item=self.q.claim()
+        self.now+=121
+        self.assertEqual(self.q.finish(item,"sent","late"),"uncertain")
+        self.assertIsNone(self.q.claim())
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state,slack_ts FROM ci_lifecycle_outbox").fetchone(),("uncertain",None))
+
+    def test_receipt_at_exact_lease_boundary(self):
+        self.q.enqueue(*self.key,"review_required")
+        item=self.q.claim()
+        self.now+=120
+        self.assertEqual(self.q.finish(item,"sent","late"),"uncertain")
+        self.assertIsNone(self.q.claim())
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state,slack_ts FROM ci_lifecycle_outbox").fetchone(),("uncertain",None))
+
+    def test_restart_quarantines_abandoned_delivery(self):
+        self.q.enqueue(*self.key,"review_required")
+        self.assertIsNotNone(self.q.claim())
+        self.now+=121
+        restarted=LifecycleOutbox(self.path,lambda:self.now)
+        send=Mock()
+        self.assertEqual(restarted.dispatch_one(send),"idle")
+        send.assert_not_called()
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state,token FROM ci_lifecycle_outbox").fetchone(),("uncertain",None))
+
+    def test_malformed_receipts_are_quarantined(self):
+        for ts in (" ", "1", "1.2", "1.000002\n", "١.000002", "<!channel>"):
+            with self.subTest(ts=ts):
+                with closing(sqlite3.connect(self.path)) as db,db:
+                    db.execute("DELETE FROM ci_lifecycle_outbox")
+                self.q.enqueue(*self.key,"dispatched")
+                send=Mock(return_value={"ok":True,"channel":CHANNEL,"ts":ts})
+                self.assertEqual(self.q.dispatch_one(send),"uncertain")
+                self.assertEqual(self.q.dispatch_one(send),"idle")
+                send.assert_called_once()

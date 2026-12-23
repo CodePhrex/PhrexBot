@@ -1,4 +1,5 @@
 """Durable, deduplicated lifecycle notifications; trusted producers only."""
+import re
 import sqlite3
 import time
 import uuid
@@ -63,8 +64,8 @@ class LifecycleOutbox:
         with closing(sqlite3.connect(self.path)) as db,db:
             cur=db.execute("""UPDATE ci_lifecycle_outbox SET state=?,slack_ts=?,
                 next_at=?,token=NULL,lease_until=0 WHERE repository=? AND run_id=?
-                AND attempt=? AND head_sha=? AND event=? AND state='sending' AND token=?""",
-                (state,ts,self.clock()+delay,*self.key(item),item["token"]))
+                AND attempt=? AND head_sha=? AND event=? AND state='sending' AND token=? AND lease_until>?""",
+                (state,ts,self.clock()+delay,*self.key(item),item["token"],self.clock()))
             return state if cur.rowcount==1 else "uncertain"
 
     def render(self,item):
@@ -125,7 +126,7 @@ class LifecycleOutbox:
             return self.finish(item,"uncertain")
         if isinstance(result,dict):
             ts=result.get("ts")
-            if result.get("ok") is True and result.get("channel")==CHANNEL and isinstance(ts,str) and ts:
+            if result.get("ok") is True and result.get("channel")==CHANNEL and isinstance(ts,str) and re.fullmatch(r"[0-9]{1,20}\.[0-9]{6}",ts):
                 return self.finish(item,"sent",ts)
             if result.get("ok") is False and result.get("error")=="ratelimited":
                 try:
