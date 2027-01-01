@@ -206,3 +206,13 @@ class LifecycleOutboxTests(unittest.TestCase):
                 self.assertEqual(self.q.dispatch_one(send),"uncertain")
                 self.assertEqual(self.q.dispatch_one(send),"idle")
                 send.assert_called_once()
+
+    def test_render_failure_quarantines_without_sending(self):
+        self.q.enqueue(*self.key,"blocked")
+        self.q.render=Mock(side_effect=RuntimeError)
+        send=Mock()
+        self.assertEqual(self.q.dispatch_one(send),"uncertain")
+        self.assertEqual(self.q.dispatch_one(send),"idle")
+        send.assert_not_called()
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT state,token FROM ci_lifecycle_outbox").fetchone(),("uncertain",None))
