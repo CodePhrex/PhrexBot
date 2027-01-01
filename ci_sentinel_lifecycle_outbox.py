@@ -117,7 +117,11 @@ class LifecycleOutbox:
         item=self.claim()
         if item is None:
             return "idle"
-        body=self.render(item)
+        try:
+            body=self.render(item)
+        except Exception:
+            # Fail closed on unexpected rendering errors; do not send partial content.
+            return self.finish(item,"uncertain")
         if body is None:
             return self.finish(item,"dead")
         try:
